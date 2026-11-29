@@ -2,7 +2,35 @@
 
 Mobile-first React + TypeScript prototype for understanding and practising payment requests in English, Hindi, Gujarati and Hinglish. It uses fictional contacts and local simulated balances. **It never connects to UPI or transfers money, and it never asks for a UPI PIN or bank credentials. Voice input alone cannot authorize a payment.**
 
-## Run it
+## Live demo
+
+[Open VaaniPay on ChatGPT Sites](https://vaanipay.rambo-5697.chatgpt.site/). The hosted site may ask you to sign in. If you cannot access it, [run the same prototype locally](#run-it-locally).
+
+## Try voice on your phone
+
+1. Open **Assistant**, choose **हिन्दी** from the language menu, then tap **बोलें** (**Speak**). Allow microphone access when your browser asks.
+2. Say **“डेढ़ सौ रुपया XYZ को भेजना है।”** Pause when you finish. On supported browsers, the words appear in the text box as you speak. A fresh voice request advances automatically when dictation finishes.
+3. VaaniPay interprets **डेढ़ सौ** as **₹150** and asks who should receive it because **XYZ** is not a saved contact. Edit the transcript, choose a demo contact, or scan or paste a demo QR. Review the amount and recipient before confirming. **Authorize simulation** is a separate button.
+
+To try a saved recipient directly, choose **English** and say **“Send 250 rupees to Keshav.”** The payment review shows Keshav and ₹250. For a voice command without a payment, say **“What is my balance?”**
+
+The default browser dictation needs no API key. If **Speak** is unavailable or microphone access is denied, tap the text box and use your phone keyboard’s dictation or type the same phrase, then tap **Continue**. Spoken guidance uses voices available on the device. **Private mode** keeps amounts out of spoken guidance.
+
+### Optional Wispr Flow connection
+
+Open **Settings → Wispr Flow → Open Wispr developer portal**. Sign in to Wispr and use an approved organization's API key or an already-issued short-lived client token. Portal sign-in opens Wispr's own website. Return to VaaniPay, enter the credential and select **Enable Wispr dictation**. A browser reload, disconnect or token expiry clears access for the tab. Wispr requires approved organization access. [Wispr developer access](https://api-docs.wisprflow.ai/quickstart)
+
+The same-origin endpoint `POST /api/wispr-token` uses the supplied organization key for one exchange and requests a ten-minute client token. A user-issued client token with up to one hour remaining skips the exchange. The token lives in tab memory. With Wispr enabled, recorded sound goes from the browser to Wispr over its client WebSocket. Interim text appears when the provider sends it. Wispr documents interim updates around every 30 seconds, so a short phrase may appear only when you pause. [Client authentication](https://api-docs.wisprflow.ai/client_side_auth_basics) · [Streaming API](https://api-docs.wisprflow.ai/websocket_api)
+
+## Screenshots
+
+| Mobile assistant | Hindi live transcript | ₹150 recipient check |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/mobile-home.png" width="260" alt="Mobile assistant with Speak, Continue and a suggested pharmacist payment"> | <img src="docs/screenshots/hindi-dictation.png" width="260" alt="Hindi assistant listening with the partial transcript visible in the editable text box"> | <img src="docs/screenshots/hindi-recipient.png" width="260" alt="Hindi recipient check with the completed transcript and a recognized amount of ₹150"> |
+
+Captured from the production preview at mobile width. The Hindi screenshots use simulated browser speech input.
+
+## Run it locally
 
 ```sh
 npm ci
@@ -11,18 +39,6 @@ npm test          # Vitest
 npm run build     # TypeScript, Vite and deployable Worker with asset checks
 npm run preview   # http://127.0.0.1:4180 (after build)
 ```
-
-## Try voice on your phone
-
-Choose **हिन्दी**, tap the microphone once, and say **“डेढ़ सौ रुपया XYZ को भेजना है।”** On a browser that supplies interim results, the text changes as you speak. Pause at the end. A new spoken request opens the next step automatically. This example shows ₹150 and asks you to identify XYZ. You can edit the transcript, choose a saved contact or scan a QR before reviewing the payment. The final authorization is a separate button. A keyboard and the phone’s own dictation also work in the text box.
-
-Browser dictation is the default and needs no VaaniPay API key. For spoken guidance, the app prefers a natural or enhanced voice matching the selected language and region, when the device offers one. The payment and practice screens use original, locally served illustrations of a pharmacy lane in Agra and a chai stall.
-
-### Optional Wispr Flow connection
-
-Open **Settings → Wispr Flow → Open Wispr developer portal**. Sign in to Wispr and use an approved organization's API key or an already-issued short-lived client token. Portal sign-in opens Wispr's own website. Return to VaaniPay, enter the credential and select **Enable Wispr dictation**. A browser reload, disconnect or token expiry clears access for the tab. Wispr requires approved organization access. [Wispr developer access](https://api-docs.wisprflow.ai/quickstart)
-
-The same-origin endpoint `POST /api/wispr-token` uses the supplied organization key for one exchange and requests a ten-minute client token. A user-issued client token with up to one hour remaining skips the exchange. The token lives in tab memory. With Wispr enabled, recorded sound goes from the browser to Wispr over its client WebSocket. Interim text appears when the provider sends it. Wispr documents interim updates around every 30 seconds, so a short phrase may appear only when you pause. [Client authentication](https://api-docs.wisprflow.ai/client_side_auth_basics) · [Streaming API](https://api-docs.wisprflow.ai/websocket_api)
 
 ## Try the main flows
 
