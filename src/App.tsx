@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
 import {
-  Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, BookOpen,
-  Check, CircleHelp, Eye, EyeOff, Fingerprint, Keyboard, Languages, LockKeyhole, Mic,
+  Activity, ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, BookOpen, House,
+  Check, CircleHelp, Fingerprint, Keyboard, LockKeyhole, Mic,
   Pill, QrCode, ReceiptText, Settings2, ShieldCheck, Square, TriangleAlert, Users, Wallet,
 } from 'lucide-react'
 import { confirmAlias, contacts, resolveContacts, type Contact } from './core/contacts'
@@ -97,8 +97,8 @@ export default function App() {
   const wisprProvider = useMemo(() => createWisprProvider(wisprToken), [wisprToken])
   const [aliases, setAliases] = useState(initialAliases)
   const [page, setPage] = useState<Page>('assistant')
-  const [mobileStarted, setMobileStarted] = useState(false)
-  const [tourStep, setTourStep] = useState<number | null>(() => readLocal('vaanipay.tour.v1') === true ? null : 0)
+  const [paymentOpen, setPaymentOpen] = useState(false)
+  const [tourStep, setTourStep] = useState<number | null>(null)
   const [input, setInput] = useState('')
   const [inputNote, setInputNote] = useState('')
   const [showContacts, setShowContacts] = useState(false)
@@ -351,6 +351,7 @@ export default function App() {
     if (inactive(phase) && phase !== 'idle') reset()
     setReviewedVoiceCommand('')
     setInput(sentence)
+    setPaymentOpen(true)
     setEditing(false)
     setInputNote('')
     setPage('assistant')
@@ -466,20 +467,19 @@ export default function App() {
   }
 
   const nav = [
-    { page: 'assistant', label: t('Assistant', 'सहायक', 'સહાયક'), icon: AudioLines },
+    { page: 'assistant', label: t('Home', 'होम', 'હોમ', 'Home'), icon: House },
     { page: 'activity', label: t('Activity', 'गतिविधि', 'પ્રવૃત્તિ'), icon: Activity },
     { page: 'practice', label: t('Practice', 'अभ्यास', 'અભ્યાસ'), icon: BookOpen },
     { page: 'settings', label: t('Settings', 'सेटिंग्स', 'સેટિંગ્સ'), icon: Settings2 },
   ] as const
   const titles = {
-    assistant: t('Payments in your own words', 'अपने शब्दों में पैसे भेजें', 'તમારા શબ્દોમાં પૈસા મોકલો', 'Apne shabdon mein paise bhejein'),
+    assistant: t('Home', 'होम', 'હોમ', 'Home'),
     activity: t('Payment activity', 'आपके लेन-देन', 'તમારા વ્યવહારો', 'Aapki payment activity'),
     practice: t('Practice payments', 'पैसे भेजने का अभ्यास', 'ચુકવણીનો અભ્યાસ', 'Payments ki practice'),
     settings: t('Your settings', 'आपकी सेटिंग्स', 'તમારી સેટિંગ્સ', 'Aapki settings'),
     help: t('Safety & help', 'सुरक्षा और मदद', 'સુરક્ષા અને મદદ', 'Safety aur madad'),
   }
   const intro = {
-    assistant: t('Say it or type it. We’ll check the details together.', 'बोलें या लिखें। फिर साथ में जानकारी जाँचेंगे।', 'બોલો કે લખો. પછી આપણે સાથે વિગતો ચકાસીશું.', 'Boliye ya type kijiye. Phir saath mein details check karenge.'),
     activity: t('See who you paid and when.', 'देखें किसे और कब पैसे भेजे।', 'કોને અને ક્યારે પૈસા મોકલ્યા તે જુઓ.', 'Dekhein kise aur kab paise bheje.'),
     practice: t('Try everyday payments with a separate ₹10,000 practice balance.', 'अभ्यास के लिए अलग ₹10,000 हैं। रोज़ के लेन-देन आज़माएँ।', 'અભ્યાસ માટે અલગ ₹10,000 છે. રોજિંદી ચુકવણીઓ અજમાવો.', 'Roz ki payments azmayein. Practice ke liye alag ₹10,000 hain.'),
     settings: t('Choose how VaaniPay looks and speaks.', 'चुनें कि वाणीपे कैसा दिखे और कैसे बोले।', 'વાણીપે કેવી રીતે દેખાય અને બોલે તે પસંદ કરો.', 'Chunein ki VaaniPay kaise dikhe aur kaise bole.'),
@@ -491,15 +491,15 @@ export default function App() {
   const languageLabel = t('Language', 'भाषा', 'ભાષા')
   const scanLabel = t('Scan QR', 'QR स्कैन करें', 'QR સ્કેન કરો', 'QR scan karein')
   const continueLabel = t('Continue', 'आगे बढ़ें', 'આગળ વધો', 'Aage badhein')
-  const balanceLabel = t('Check balance', 'बैलेंस देखें', 'બેલેન્સ જુઓ', 'Balance dekhein')
   const practiceLabel = t('Practice account', 'अभ्यास खाता', 'અભ્યાસ ખાતું', 'Practice account')
   const simulation = t('Simulation', 'डेमो', 'ડેમો', 'Demo')
   const demoLabel = t('Demo account', 'डेमो खाता', 'ડેમો ખાતું', 'Demo account')
-  const assistantStep = page === 'assistant' && Boolean(stepTitle)
-  const headerImage = page === 'assistant' && !assistantStep ? 'neighbourhood.webp' : page === 'practice' ? 'chai-practice.webp' : ''
+  const showPayment = paymentOpen || Boolean(stepTitle)
+  const startLabel = t('Start a payment', 'भुगतान शुरू करें', 'ચુકવણી શરૂ કરો', 'Payment shuru karein')
+  const guideLabel = t('Show payment guide', 'भुगतान गाइड दिखाएँ', 'ચુકવણી માર્ગદર્શિકા બતાવો', 'Payment guide dikhayein')
   const canCompose = !interrupted && (phase === 'idle' || phase === 'listening' || (phase === 'clarifying' && draft?.action !== 'receive') || editing)
     && phase !== 'scanning' && phase !== 'authenticating'
-  const tourVisible = tourStep !== null && page === 'assistant' && phase === 'idle' && !interrupted && (mobileStarted || !window.matchMedia('(max-width: 739px)').matches)
+  const tourVisible = tourStep !== null && page === 'assistant' && showPayment && phase === 'idle' && !interrupted
   const tourSteps = [
     { target: 'tour-scan', text: t('To pay using a QR code, tap Scan QR and point your camera at the code.', 'QR से भुगतान करने के लिए QR स्कैन करें दबाएँ और कैमरा कोड की ओर रखें।', 'QR થી ચૂકવણી કરવા QR સ્કેન કરો દબાવો અને કેમેરો કોડ સામે રાખો.', 'QR se payment ke liye Scan QR dabayein aur camera code ki taraf rakhein.') },
     { target: 'assistant-command', text: t('Or type who you want to pay and how much here. You can also use Speak if it is available.', 'या यहाँ लिखें कि किसे और कितने पैसे भेजने हैं। उपलब्ध होने पर बोलें भी दबा सकते हैं।', 'અથવા કોને અને કેટલા પૈસા મોકલવા છે તે અહીં લખો. ઉપલબ્ધ હોય તો બોલો પણ વાપરી શકો.', 'Ya yahan likhein kise aur kitne paise bhejne hain. Speak bhi istemaal kar sakte hain.') },
@@ -507,16 +507,24 @@ export default function App() {
     { target: 'tour-continue', text: t('This is a practice demo. No real money is sent. Follow the on-screen steps to authorize the simulation.', 'यह अभ्यास डेमो है। असली पैसे नहीं भेजे जाते। सिम्युलेशन पूरा करने के लिए स्क्रीन पर दिए कदम अपनाएँ।', 'આ અભ્યાસ ડેમો છે. સાચા પૈસા મોકલાતા નથી. સિમ્યુલેશન પૂરું કરવા સ્ક્રીન પરનાં પગલાં અનુસરો.', 'Yeh practice demo hai. Asli paise nahi bheje jaate. Simulation ke liye screen par diye steps apnaayein.') },
   ]
   useEffect(() => {
-    if (tourVisible && tourStep !== null) document.getElementById(tourSteps[tourStep].target)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (tourVisible && tourStep !== null) document.getElementById(tourSteps[tourStep].target)?.scrollIntoView({ block: 'center' })
   }, [tourVisible, tourStep])
   useEffect(() => {
-    if (tourStep !== null && (page !== 'assistant' || phase !== 'idle')) { saveLocal('vaanipay.tour.v1', true); setTourStep(null) }
-  }, [page, phase, tourStep])
-  function closeTour() { saveLocal('vaanipay.tour.v1', true); setTourStep(null) }
+    if (tourStep !== null && !tourVisible) setTourStep(null)
+  }, [tourVisible, tourStep])
+  function closeTour() { setTourStep(null) }
+  function returnHome() {
+    setPaymentOpen(false)
+    closeTour()
+    if (phase === 'listening') speech.stop()
+    if (inactive(phase) && !interrupted && phase !== 'idle') reset()
+    changePage('assistant')
+    requestAnimationFrame(() => pageHeading.current?.focus())
+  }
 
   const navButtons = nav.map(({ page: destination, label, icon: Icon }) => (
     <button className="nav-button" key={destination} type="button" aria-current={page === destination ? 'page' : undefined}
-      onClick={() => changePage(destination)}>
+      onClick={() => destination === 'assistant' ? returnHome() : changePage(destination)}>
       <Icon aria-hidden="true" size={21} /><span>{label}</span>
     </button>
   ))
@@ -532,51 +540,45 @@ export default function App() {
   )
 
   const brand = (
-    <button className="brand" type="button" onClick={() => changePage('assistant')} aria-label="VaaniPay">
+    <button className="brand" type="button" onClick={returnHome} aria-label="VaaniPay">
       <span className="brand-wave"><AudioLines aria-hidden="true" size={24} strokeWidth={2.4} /></span>
       <span>Vaani<span>Pay</span></span>
     </button>
   )
 
   return (
-    <div className="app-shell" data-mode={preferences.mode} data-contrast={highContrast ? 'high' : 'normal'} data-theme={preferences.darkMode ? 'dark' : 'light'} data-size={preferences.textSize} data-tour={tourVisible ? tourSteps[tourStep!].target : undefined} data-mobile-started={mobileStarted || Boolean(stepTitle) ? 'true' : 'false'} data-page={page}>
+    <div className="app-shell app-shell--centered" data-mode={preferences.mode} data-contrast={highContrast ? 'high' : 'normal'} data-theme={preferences.darkMode ? 'dark' : 'light'} data-size={preferences.textSize} data-tour={tourVisible ? tourSteps[tourStep!].target : undefined}>
       <a className="skip-link" href="#main-content">{t('Skip to content', 'मुख्य सामग्री पर जाएँ', 'મુખ્ય સામગ્રી પર જાઓ')}</a>
-      <aside className="sidebar">
-        {brand}
-        <nav className="sidebar-nav" aria-label={t('Main navigation', 'मुख्य नेविगेशन', 'મુખ્ય નેવિગેશન')}>{navButtons}</nav>
-        <div className="sidebar-help">
-          <button className="text-button" type="button" onClick={() => changePage('help')}><CircleHelp size={18} aria-hidden="true" /> {helpLabel}</button>
-        </div>
-      </aside>
-
       <main className="app-main" id="main-content" tabIndex={-1}>
-        <div className="utility-bar">
-          <div className="mobile-brand">
-            {brand}
-            <span className="mobile-account">{inPractice ? practiceLabel : demoLabel}</span>
-          </div>
-          <span className="account-indicator"><ShieldCheck size={17} aria-hidden="true" />{inPractice ? practiceLabel : demoLabel}</span>
-          <div className="header-actions">
-            <div className="language-control"><Languages size={20} aria-hidden="true" />{languageSelect('header-language')}</div>
-            <button className="button secondary-button privacy-button" type="button" aria-pressed={preferences.privateMode}
-              onClick={() => changePreference('privateMode', !preferences.privateMode)}>
-              {preferences.privateMode ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}<span>{privacyLabel}</span>
-            </button>
-          </div>
+        <div className="simple-header">
+          {brand}
+          <button className="text-button" type="button" onClick={() => changePage('help')}><CircleHelp size={20} aria-hidden="true" />{t('Help', 'मदद', 'મદદ', 'Madad')}</button>
         </div>
-        {page !== 'assistant' && <header className={`page-header${headerImage ? ' page-header--photo' : assistantStep ? ' page-header--flow' : ''}`}>
+        {page !== 'assistant' && <header className="page-header">
           <div className="page-intro">
             <h1 className="page-title" ref={pageHeading} tabIndex={-1}>{titles[page]}</h1>
-            {!assistantStep && <p className="page-description">{intro[page]}</p>}
+            <p className="page-description">{intro[page]}</p>
           </div>
-          {headerImage && <div className="page-photo"><img src={`/images/${headerImage}`} alt="" fetchPriority="high" /></div>}
         </header>}
 
-        {page === 'assistant' && (
-          <>
-          {!stepTitle && <div className="mobile-start"><button className="button primary-button mobile-start-button" type="button" onClick={() => { setMobileStarted(true); requestAnimationFrame(() => composer.current?.focus()) }}><span>{t('Start a payment', 'भुगतान शुरू करें', 'ચુકવણી શરૂ કરો', 'Payment shuru karein')}</span><ArrowRight size={22} aria-hidden="true" /></button><p>{t('Speak, type or scan a QR code', 'बोलें, लिखें या QR कोड स्कैन करें', 'બોલો, લખો અથવા QR કોડ સ્કેન કરો', 'Bolein, likhein ya QR scan karein')}</p></div>}
-          <div className={`dashboard-grid${stepTitle ? ' dashboard-grid--active' : ''}`}>
-            <div className="assistant-column">
+        {page === 'assistant' && !showPayment && (
+          <section className="payment-home">
+            <h1 ref={pageHeading} tabIndex={-1}>{inPractice ? practiceLabel : demoLabel}</h1>
+            <p className="home-balance">{money(account.balance, language)}</p>
+            <button className="button primary-button home-pay" type="button" onClick={() => {
+              setPaymentOpen(true)
+              requestAnimationFrame(() => pageHeading.current?.focus())
+            }}>{startLabel}<ArrowRight size={22} aria-hidden="true" /></button>
+          </section>
+        )}
+
+        {page === 'assistant' && showPayment && (
+            <div className="assistant-column payment-screen">
+              {!stepTitle && <header className="payment-heading">
+                <button className="text-button" type="button" onClick={returnHome}><ArrowLeft size={20} aria-hidden="true" />{titles.assistant}</button>
+                <h1 ref={pageHeading} tabIndex={-1}>{startLabel}</h1>
+                {!tourVisible && phase === 'idle' && <button className="text-button" type="button" onClick={() => setTourStep(0)}>{guideLabel}</button>}
+              </header>}
               {inPractice && scenario && (
                 <aside className="notice practice-notice" aria-label={practiceLabel}>
                   <BookOpen size={21} aria-hidden="true" />
@@ -725,7 +727,6 @@ export default function App() {
                       <p>{t('Use your keyboard or microphone.', 'कीबोर्ड या माइक्रोफ़ोन इस्तेमाल करें।', 'કીબોર્ડ અથવા માઇક્રોફોન વાપરો.', 'Keyboard ya microphone istemaal kijiye.')}</p>
                     </div>
                   </div>
-                  {!stepTitle && <p className="first-step-guide">{t('1. Speak or type what you want to do.  2. Check the details.  3. Choose Continue.', '1. बोलें या लिखें कि क्या करना है।  2. जानकारी जाँचें।  3. आगे बढ़ें दबाएँ।', '1. શું કરવું છે તે બોલો અથવા લખો.  2. વિગતો તપાસો.  3. આગળ વધો દબાવો.', '1. Bolein ya likhein kya karna hai.  2. Details check karein.  3. Aage badhein dabayein.')}</p>}
                   <textarea className="assistant-input" id="assistant-command" ref={composer}
                     placeholder={phase === 'clarifying' || editing ? t('Enter a name or an amount…', 'नाम या राशि लिखें…', 'નામ અથવા રકમ દાખલ કરો…', 'Naam ya rakam likhein…') : examples[0]}
                     value={input} rows={3} onChange={(event) => {
@@ -790,28 +791,6 @@ export default function App() {
               )}
             </div>
 
-            <div className="wallet-column">
-              <section className="balance-card" aria-labelledby="wallet-title">
-                <div className="balance-top">
-                  <span className="wallet-icon"><Wallet size={22} aria-hidden="true" /></span>
-                  <h2 id="wallet-title">{inPractice ? practiceLabel : t('Simulated wallet', 'सिम्युलेटेड वॉलेट', 'સિમ્યુલેટેડ વૉલેટ')}</h2>
-                </div>
-                <div className="balance-caption">{t('Available balance', 'उपलब्ध बैलेंस', 'ઉપલબ્ધ બેલેન્સ')}</div>
-                <p className="balance-value">{money(account.balance, language)}</p>
-                <div className="balance-actions">
-                  <button className="button wallet-button" type="button" onClick={startScan} disabled={interrupted || !inactive(phase)}><QrCode size={20} aria-hidden="true" />{scanLabel}</button>
-                  <button className="button wallet-button" type="button" onClick={() => prefill(examples[2])} disabled={interrupted || !inactive(phase)}><ArrowDownLeft size={20} aria-hidden="true" />{balanceLabel}</button>
-                </div>
-              </section>
-              <section className="panel activity-card" aria-labelledby="recent-heading">
-                <div className="activity-header"><h2 id="recent-heading">{t('Recent activity', 'हाल की गतिविधि', 'તાજેતરની પ્રવૃત્તિ')}</h2>
-                  <button className="text-button" type="button" onClick={() => changePage('activity')}>{t('View all', 'सब देखें', 'બધું જુઓ')} <ArrowRight size={17} aria-hidden="true" /></button>
-                </div>
-                <WalletActivity transactions={account.ledger.slice(-3)} language={language} />
-              </section>
-            </div>
-          </div>
-          </>
         )}
 
         {page === 'activity' && (
@@ -862,7 +841,7 @@ export default function App() {
             </section>
             <section className="panel settings-group">
               <h2>{t('Display & speech', 'डिस्प्ले और आवाज़', 'દેખાવ અને અવાજ')}</h2>
-              <button className="button setting-option" type="button" disabled={interrupted || !inactive(phase)} onClick={() => { if (phase !== 'idle') reset(); setMobileStarted(true); setPage('assistant'); setTourStep(0) }}><span>{t('Show payment guide', 'भुगतान गाइड दिखाएँ', 'ચુકવણી માર્ગદર્શિકા બતાવો', 'Payment guide dikhayein')}</span><ArrowRight size={20} aria-hidden="true" /></button>
+              <button className="button setting-option" type="button" disabled={interrupted || !inactive(phase)} onClick={() => { if (phase !== 'idle') reset(); setPaymentOpen(true); setPage('assistant'); setTourStep(0) }}><span>{guideLabel}</span><ArrowRight size={20} aria-hidden="true" /></button>
               <label className="setting-option" htmlFor="settings-language"><span>{languageLabel}</span>{languageSelect('settings-language')}</label>
               <label className="setting-option" htmlFor="text-size"><span>{t('Text size', 'अक्षर का आकार', 'અક્ષરનું કદ')}</span>
                 <select id="text-size" value={preferences.textSize} onChange={(event) => changePreference('textSize', event.target.value as TextSize)}>
@@ -901,12 +880,11 @@ export default function App() {
 
         <footer className="app-footer">
           <span><ShieldCheck size={18} aria-hidden="true" />{t('Simulation only. No real money moves.', 'केवल सिम्युलेशन। असली पैसे का लेनदेन नहीं होता।', 'ફક્ત સિમ્યુલેશન. વાસ્તવિક પૈસાની લેવડદેવડ થતી નથી.')}</span>
-          {page !== 'help' && <button className="text-button" type="button" onClick={() => changePage('help')}>{helpLabel}<ArrowUpRight size={16} aria-hidden="true" /></button>}
         </footer>
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{page === 'assistant' ? (preferences.privateMode ? privateSpokenStep : spokenStep) : ''}</div>
         {page === 'assistant' && speech.voiceMessage && <div className="notice media-status" role="status">{speech.voiceMessage}</div>}
       </main>
-      <nav className="mobile-nav" aria-label={t('Mobile navigation', 'मोबाइल नेविगेशन', 'મોબાઇલ નેવિગેશન')}>{navButtons}</nav>
+      <nav className="tab-bar" aria-label={t('Main navigation', 'मुख्य नेविगेशन', 'મુખ્ય નેવિગેશન')}>{navButtons}</nav>
       {tourVisible && tourStep !== null && <section className="tour-card" aria-label={t('Payment guide', 'भुगतान गाइड', 'ચુકવણી માર્ગદર્શિકા', 'Payment guide')}>
         <p className="tour-count" aria-live="polite">{tourStep + 1} / {tourSteps.length}</p>
         <p className="tour-text" aria-live="polite">{tourSteps[tourStep].text}</p>
