@@ -48,6 +48,7 @@ function initialPreferences() {
     mode: modes.includes(String(saved?.mode)) ? saved?.mode as AccessMode : 'beginner' as AccessMode,
     textSize: sizes.includes(String(saved?.textSize)) ? saved?.textSize as TextSize : 'standard' as TextSize,
     highContrast: saved?.highContrast === true,
+    darkMode: saved?.darkMode === true,
     privateMode: saved?.privateMode === true,
   }
 }
@@ -96,6 +97,8 @@ export default function App() {
   const wisprProvider = useMemo(() => createWisprProvider(wisprToken), [wisprToken])
   const [aliases, setAliases] = useState(initialAliases)
   const [page, setPage] = useState<Page>('assistant')
+  const [mobileStarted, setMobileStarted] = useState(false)
+  const [tourStep, setTourStep] = useState<number | null>(() => readLocal('vaanipay.tour.v1') === true ? null : 0)
   const [input, setInput] = useState('')
   const [inputNote, setInputNote] = useState('')
   const [showContacts, setShowContacts] = useState(false)
@@ -496,6 +499,20 @@ export default function App() {
   const headerImage = page === 'assistant' && !assistantStep ? 'neighbourhood.webp' : page === 'practice' ? 'chai-practice.webp' : ''
   const canCompose = !interrupted && (phase === 'idle' || phase === 'listening' || (phase === 'clarifying' && draft?.action !== 'receive') || editing)
     && phase !== 'scanning' && phase !== 'authenticating'
+  const tourVisible = tourStep !== null && page === 'assistant' && phase === 'idle' && !interrupted && (mobileStarted || !window.matchMedia('(max-width: 739px)').matches)
+  const tourSteps = [
+    { target: 'tour-scan', text: t('To pay using a QR code, tap Scan QR and point your camera at the code.', 'QR से भुगतान करने के लिए QR स्कैन करें दबाएँ और कैमरा कोड की ओर रखें।', 'QR થી ચૂકવણી કરવા QR સ્કેન કરો દબાવો અને કેમેરો કોડ સામે રાખો.', 'QR se payment ke liye Scan QR dabayein aur camera code ki taraf rakhein.') },
+    { target: 'assistant-command', text: t('Or type who you want to pay and how much here. You can also use Speak if it is available.', 'या यहाँ लिखें कि किसे और कितने पैसे भेजने हैं। उपलब्ध होने पर बोलें भी दबा सकते हैं।', 'અથવા કોને અને કેટલા પૈસા મોકલવા છે તે અહીં લખો. ઉપલબ્ધ હોય તો બોલો પણ વાપરી શકો.', 'Ya yahan likhein kise aur kitne paise bhejne hain. Speak bhi istemaal kar sakte hain.') },
+    { target: 'tour-continue', text: t('After typing, tap Continue. Then check the person and amount on the next screen before confirming.', 'लिखने के बाद आगे बढ़ें दबाएँ। पुष्टि से पहले अगली स्क्रीन पर नाम और राशि जाँचें।', 'લખ્યા પછી આગળ વધો દબાવો. પુષ્ટિ પહેલાં આગલી સ્ક્રીન પર નામ અને રકમ ચકાસો.', 'Likhne ke baad Continue dabayein. Confirm karne se pehle naam aur rakam check karein.') },
+    { target: 'tour-continue', text: t('This is a practice demo. No real money is sent. Follow the on-screen steps to authorize the simulation.', 'यह अभ्यास डेमो है। असली पैसे नहीं भेजे जाते। सिम्युलेशन पूरा करने के लिए स्क्रीन पर दिए कदम अपनाएँ।', 'આ અભ્યાસ ડેમો છે. સાચા પૈસા મોકલાતા નથી. સિમ્યુલેશન પૂરું કરવા સ્ક્રીન પરનાં પગલાં અનુસરો.', 'Yeh practice demo hai. Asli paise nahi bheje jaate. Simulation ke liye screen par diye steps apnaayein.') },
+  ]
+  useEffect(() => {
+    if (tourVisible && tourStep !== null) document.getElementById(tourSteps[tourStep].target)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [tourVisible, tourStep])
+  useEffect(() => {
+    if (tourStep !== null && (page !== 'assistant' || phase !== 'idle')) { saveLocal('vaanipay.tour.v1', true); setTourStep(null) }
+  }, [page, phase, tourStep])
+  function closeTour() { saveLocal('vaanipay.tour.v1', true); setTourStep(null) }
 
   const navButtons = nav.map(({ page: destination, label, icon: Icon }) => (
     <button className="nav-button" key={destination} type="button" aria-current={page === destination ? 'page' : undefined}
@@ -522,7 +539,7 @@ export default function App() {
   )
 
   return (
-    <div className="app-shell" data-mode={preferences.mode} data-contrast={highContrast ? 'high' : 'normal'} data-size={preferences.textSize}>
+    <div className="app-shell" data-mode={preferences.mode} data-contrast={highContrast ? 'high' : 'normal'} data-theme={preferences.darkMode ? 'dark' : 'light'} data-size={preferences.textSize} data-tour={tourVisible ? tourSteps[tourStep!].target : undefined} data-mobile-started={mobileStarted || Boolean(stepTitle) ? 'true' : 'false'} data-page={page}>
       <a className="skip-link" href="#main-content">{t('Skip to content', 'मुख्य सामग्री पर जाएँ', 'મુખ્ય સામગ્રી પર જાઓ')}</a>
       <aside className="sidebar">
         {brand}
@@ -547,16 +564,18 @@ export default function App() {
             </button>
           </div>
         </div>
-        <header className={`page-header${headerImage ? ' page-header--photo' : assistantStep ? ' page-header--flow' : ''}`}>
+        {page !== 'assistant' && <header className={`page-header${headerImage ? ' page-header--photo' : assistantStep ? ' page-header--flow' : ''}`}>
           <div className="page-intro">
             <h1 className="page-title" ref={pageHeading} tabIndex={-1}>{titles[page]}</h1>
             {!assistantStep && <p className="page-description">{intro[page]}</p>}
           </div>
           {headerImage && <div className="page-photo"><img src={`/images/${headerImage}`} alt="" fetchPriority="high" /></div>}
-        </header>
+        </header>}
 
         {page === 'assistant' && (
-          <div className="dashboard-grid">
+          <>
+          {!stepTitle && <div className="mobile-start"><button className="button primary-button mobile-start-button" type="button" onClick={() => { setMobileStarted(true); requestAnimationFrame(() => composer.current?.focus()) }}><span>{t('Start a payment', 'भुगतान शुरू करें', 'ચુકવણી શરૂ કરો', 'Payment shuru karein')}</span><ArrowRight size={22} aria-hidden="true" /></button><p>{t('Speak, type or scan a QR code', 'बोलें, लिखें या QR कोड स्कैन करें', 'બોલો, લખો અથવા QR કોડ સ્કેન કરો', 'Bolein, likhein ya QR scan karein')}</p></div>}
+          <div className={`dashboard-grid${stepTitle ? ' dashboard-grid--active' : ''}`}>
             <div className="assistant-column">
               {inPractice && scenario && (
                 <aside className="notice practice-notice" aria-label={practiceLabel}>
@@ -706,6 +725,7 @@ export default function App() {
                       <p>{t('Use your keyboard or microphone.', 'कीबोर्ड या माइक्रोफ़ोन इस्तेमाल करें।', 'કીબોર્ડ અથવા માઇક્રોફોન વાપરો.', 'Keyboard ya microphone istemaal kijiye.')}</p>
                     </div>
                   </div>
+                  {!stepTitle && <p className="first-step-guide">{t('1. Speak or type what you want to do.  2. Check the details.  3. Choose Continue.', '1. बोलें या लिखें कि क्या करना है।  2. जानकारी जाँचें।  3. आगे बढ़ें दबाएँ।', '1. શું કરવું છે તે બોલો અથવા લખો.  2. વિગતો તપાસો.  3. આગળ વધો દબાવો.', '1. Bolein ya likhein kya karna hai.  2. Details check karein.  3. Aage badhein dabayein.')}</p>}
                   <textarea className="assistant-input" id="assistant-command" ref={composer}
                     placeholder={phase === 'clarifying' || editing ? t('Enter a name or an amount…', 'नाम या राशि लिखें…', 'નામ અથવા રકમ દાખલ કરો…', 'Naam ya rakam likhein…') : examples[0]}
                     value={input} rows={3} onChange={(event) => {
@@ -735,8 +755,9 @@ export default function App() {
                       {speech.listening ? <Square size={20} aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
                       <span>{speech.listening ? t('Finish', 'पूरा करें', 'પૂરું કરો', 'Poora karein') : t('Speak', 'बोलें', 'બોલો', 'Bolein')}</span>
                     </button>}
-                    <button className="button primary-button" type="submit" disabled={!input.trim() || speech.listening}>{continueLabel}<ArrowRight aria-hidden="true" size={20} /></button>
+                    <button id="tour-continue" className="button primary-button" type="submit" disabled={!input.trim() || speech.listening}>{continueLabel}<ArrowRight aria-hidden="true" size={20} /></button>
                   </div>
+                  <button id="tour-scan" className="button secondary-button composer-scan" type="button" onClick={startScan} disabled={interrupted || !inactive(phase)}><QrCode size={20} aria-hidden="true" />{scanLabel}</button>
                   <p className="composer-note" id="composer-help" role="status">
                     {speech.listening && <AudioLines aria-hidden="true" size={19} />}
                     {!speech.recognitionAvailable && <Keyboard aria-hidden="true" size={19} />}
@@ -754,8 +775,8 @@ export default function App() {
               )}
 
               {!stepTitle && (
-                <section className="quick-prompts" aria-labelledby="quick-prompts-heading">
-                  <h2 id="quick-prompts-heading">{t('Try saying', 'ऐसे कहकर देखें', 'આ રીતે કહી જુઓ', 'Aise bolkar dekhein')}</h2>
+                <details className="quick-prompts">
+                  <summary>{t('Need an example? Tap here', 'उदाहरण चाहिए? यहाँ दबाएँ', 'ઉદાહરણ જોઈએ? અહીં દબાવો', 'Udaharan chahiye? Yahan dabayein')}</summary>
                   <div className="prompt-grid">
                     {examples.map((sentence, index) => {
                       const Icon = [Pill, Users, Wallet][index]
@@ -765,7 +786,7 @@ export default function App() {
                       </button>
                     })}
                   </div>
-                </section>
+                </details>
               )}
             </div>
 
@@ -790,6 +811,7 @@ export default function App() {
               </section>
             </div>
           </div>
+          </>
         )}
 
         {page === 'activity' && (
@@ -840,6 +862,7 @@ export default function App() {
             </section>
             <section className="panel settings-group">
               <h2>{t('Display & speech', 'डिस्प्ले और आवाज़', 'દેખાવ અને અવાજ')}</h2>
+              <button className="button setting-option" type="button" disabled={interrupted || !inactive(phase)} onClick={() => { if (phase !== 'idle') reset(); setMobileStarted(true); setPage('assistant'); setTourStep(0) }}><span>{t('Show payment guide', 'भुगतान गाइड दिखाएँ', 'ચુકવણી માર્ગદર્શિકા બતાવો', 'Payment guide dikhayein')}</span><ArrowRight size={20} aria-hidden="true" /></button>
               <label className="setting-option" htmlFor="settings-language"><span>{languageLabel}</span>{languageSelect('settings-language')}</label>
               <label className="setting-option" htmlFor="text-size"><span>{t('Text size', 'अक्षर का आकार', 'અક્ષરનું કદ')}</span>
                 <select id="text-size" value={preferences.textSize} onChange={(event) => changePreference('textSize', event.target.value as TextSize)}>
@@ -850,6 +873,9 @@ export default function App() {
               </label>
               <button className="button setting-option" type="button" aria-pressed={preferences.highContrast} onClick={() => changePreference('highContrast', !preferences.highContrast)}>
                 <span>{t('High contrast', 'ज़्यादा कॉन्ट्रास्ट', 'વધુ કોન્ટ્રાસ્ટ')}</span>{preferences.highContrast && <Check size={22} aria-hidden="true" />}
+              </button>
+              <button className="button setting-option" type="button" aria-pressed={preferences.darkMode} onClick={() => changePreference('darkMode', !preferences.darkMode)}>
+                <span className="option-content"><strong>{t('Dark mode', 'डार्क मोड', 'ડાર્ક મોડ')}</strong><small>{t('Use a dark background.', 'गहरे रंग की पृष्ठभूमि इस्तेमाल करें।', 'ઘેરા રંગની પૃષ્ઠભૂમિ વાપરો.', 'Gehra background istemaal karein.')}</small></span>{preferences.darkMode && <Check size={22} aria-hidden="true" />}
               </button>
               <button className="button setting-option" type="button" aria-pressed={preferences.privateMode} onClick={() => changePreference('privateMode', !preferences.privateMode)}>
                 <span className="option-content"><strong>{privacyLabel}</strong><small>{t('Keep spoken amounts private.', 'आवाज़ में राशि छिपाएँ।', 'બોલાતી રકમ ખાનગી રાખો.', 'Rakam awaaz mein nahi boli jayegi.')}</small></span>
@@ -881,6 +907,15 @@ export default function App() {
         {page === 'assistant' && speech.voiceMessage && <div className="notice media-status" role="status">{speech.voiceMessage}</div>}
       </main>
       <nav className="mobile-nav" aria-label={t('Mobile navigation', 'मोबाइल नेविगेशन', 'મોબાઇલ નેવિગેશન')}>{navButtons}</nav>
+      {tourVisible && tourStep !== null && <section className="tour-card" aria-label={t('Payment guide', 'भुगतान गाइड', 'ચુકવણી માર્ગદર્શિકા', 'Payment guide')}>
+        <p className="tour-count" aria-live="polite">{tourStep + 1} / {tourSteps.length}</p>
+        <p className="tour-text" aria-live="polite">{tourSteps[tourStep].text}</p>
+        <div className="tour-actions">
+          <button className="button text-button" type="button" onClick={closeTour}>{t('Skip guide', 'गाइड छोड़ें', 'માર્ગદર્શિકા છોડો', 'Guide chhodein')}</button>
+          {tourStep > 0 && <button className="button secondary-button" type="button" onClick={() => setTourStep(tourStep - 1)}>{t('Back', 'पीछे', 'પાછળ', 'Peechhe')}</button>}
+          <button className="button primary-button" type="button" onClick={() => tourStep === tourSteps.length - 1 ? closeTour() : setTourStep(tourStep + 1)}>{tourStep === tourSteps.length - 1 ? t('Done', 'पूरा हुआ', 'પૂર્ણ', 'Ho gaya') : t('Next', 'आगे', 'આગળ', 'Aage')}</button>
+        </div>
+      </section>}
     </div>
   )
 }
