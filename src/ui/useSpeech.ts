@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Language } from '../core/parser'
 import {
-  readAloud, selectVoice, speechLocales, startRecognition, type DictationProvider, type DictationSession, type Recognition,
+  readAloud, selectVoice, recognitionLocales, startRecognition, type DictationProvider, type DictationSession, type Recognition,
 } from '../core/speech'
+import { CompactNarrator, compactVoice } from '../core/compact'
 import { local } from './copy'
 
 type SpeechWindow = Window & {
@@ -22,6 +23,8 @@ export function useSpeech({ language, privateMode, onTranscript, onFinal, wisprP
   const browser: SpeechWindow | undefined = typeof window === 'undefined' ? undefined : window
   const RecognitionClass = browser?.SpeechRecognition ?? browser?.webkitSpeechRecognition
   const synthesis = browser?.speechSynthesis
+  const narrator = useRef<CompactNarrator | null>(null)
+  const neuralVoice = compactVoice(language)
   const active = useRef<{ session?: DictationSession } | null>(null)
   const callbacks = useRef({ onTranscript, onFinal })
   const [listening, setListening] = useState(false)
@@ -29,10 +32,10 @@ export function useSpeech({ language, privateMode, onTranscript, onFinal, wisprP
   const [missingLocales, setMissingLocales] = useState<string[]>([])
   const [recognitionError, setRecognitionError] = useState('')
   const [speechFailed, setSpeechFailed] = useState<Language | null>(null)
-  const locale = speechLocales[language]
+  const locale = recognitionLocales[language]
   const nativeAvailable = !!RecognitionClass && !missingLocales.includes(locale)
   const recognitionAvailable = !!wisprProvider || nativeAvailable
-  const voiceAvailable = typeof SpeechSynthesisUtterance !== 'undefined' && !!selectVoice(voices, language)
+  const voiceAvailable = !!neuralVoice || typeof SpeechSynthesisUtterance !== 'undefined' && !!selectVoice(voices, language)
 
   useLayoutEffect(() => { callbacks.current = { onTranscript, onFinal } }, [onTranscript, onFinal])
 
@@ -44,10 +47,30 @@ export function useSpeech({ language, privateMode, onTranscript, onFinal, wisprP
     return () => synthesis.removeEventListener('voiceschanged', refresh)
   }, [synthesis])
 
+  useEffect(() => {
+    if (!compactVoice('hi')) return
+    const compact = new CompactNarrator()
+    narrator.current = compact
+    const unlock = (event: Event) => {
+      if (event.isTrusted && (!(event instanceof KeyboardEvent) || event.key === 'Enter')) {
+        void compact.unlock().catch(() => {})
+      }
+    }
+    window.addEventListener('click', unlock, true)
+    window.addEventListener('keydown', unlock, true)
+    return () => {
+      window.removeEventListener('click', unlock, true)
+      window.removeEventListener('keydown', unlock, true)
+      narrator.current = null
+      compact.dispose()
+    }
+  }, [])
+
   const stop = useCallback(() => {
     const session = active.current?.session
     active.current = null
     session?.stop()
+    narrator.current?.cancel()
     synthesis?.cancel()
     setListening(false)
   }, [synthesis])
@@ -60,6 +83,7 @@ export function useSpeech({ language, privateMode, onTranscript, onFinal, wisprP
       const session = active.current?.session
       active.current = null
       session?.stop()
+      narrator.current?.cancel()
       synthesis?.cancel()
     }
   }, [language, privateMode, synthesis, wisprProvider])
@@ -67,6 +91,7 @@ export function useSpeech({ language, privateMode, onTranscript, onFinal, wisprP
   const listen = useCallback(() => {
     if (!recognitionAvailable || active.current || document.visibilityState === 'hidden') return false
     setRecognitionError('')
+    narrator.current?.cancel()
     synthesis?.cancel()
     const attempt: { session?: DictationSession } = {}
     active.current = attempt
@@ -104,17 +129,26 @@ export function useSpeech({ language, privateMode, onTranscript, onFinal, wisprP
 
   const finish = useCallback(() => active.current?.session?.finish(), [])
 
-  const speak = useCallback((text: string, privateText?: string) => {
-    if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined' || active.current || document.visibilityState === 'hidden') return
+  const speak = useCallback((text: string, privateText?: string, compact?: { text: string; privateText: string }) => {
+    const content = privateMode ? privateText : text
+    if (!content?.trim() || active.current || document.visibilityState === 'hidden') return
     setSpeechFailed(null)
-    try {
-      readAloud(synthesis, content => new SpeechSynthesisUtterance(content), language, text, privateMode, privateText, error => {
-        if (error.error !== 'canceled' && error.error !== 'interrupted') setSpeechFailed(language)
-      })
-    } catch {
-      setSpeechFailed(language)
+    synthesis?.cancel()
+    const fallback = () => {
+      try {
+        const spoke = synthesis && typeof SpeechSynthesisUtterance !== 'undefined' &&
+          readAloud(synthesis, value => new SpeechSynthesisUtterance(value), language, content, false, undefined, error => {
+            if (error.error !== 'canceled' && error.error !== 'interrupted') setSpeechFailed(language)
+          })
+        if (!spoke) setSpeechFailed(language)
+      } catch {
+        setSpeechFailed(language)
+      }
     }
-  }, [language, privateMode, synthesis])
+    const compactContent = compact ? (privateMode ? compact.privateText : compact.text) : content
+    if (neuralVoice && narrator.current) narrator.current.speak(compactContent, neuralVoice, language === 'hinglish', fallback)
+    else fallback()
+  }, [language, neuralVoice, privateMode, synthesis])
 
   const t = local(language)
   const micMessage = recognitionError === 'not-allowed' || recognitionError === 'service-not-allowed'

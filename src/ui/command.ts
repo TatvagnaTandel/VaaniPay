@@ -16,13 +16,17 @@ export function contactPayee(contact: Contact) {
   return { id: contact.id, name: contact.name, address: contact.upi }
 }
 
+export function startsNewCommand(input: ParsedIntent) {
+  return !input.explicitCorrection && (input.action === 'send' || input.action === 'receive' || input.action === 'balance')
+}
+
 export function draftFor(
   input: ParsedIntent,
   candidates: Contact[],
   previous: Draft | null | undefined,
   command = '',
 ): Draft {
-  const prior = previous ?? emptyDraft()
+  const prior = (startsNewCommand(input) ? null : previous) ?? emptyDraft()
   const amountAmbiguous = input.ambiguity.includes('ambiguous_amount') ||
     input.ambiguity.includes('invalid_amount') ||
     (prior.amountAmbiguous && input.amount === null)
@@ -37,7 +41,9 @@ export function draftFor(
     recipientAmbiguous: input.recipientRef ? candidates.length > 1 : prior.recipientAmbiguous,
     amount: amountAmbiguous ? null : input.amount ?? prior.amount,
     amountAmbiguous,
+    amountFromQr: input.amount !== null || amountAmbiguous ? false : prior.amountFromQr,
     purpose: input.purpose || prior.purpose,
+    purposeFromQr: input.purpose ? false : prior.purposeFromQr,
     recurring: input.recurring || prior.recurring,
     familyRequest: prior.familyRequest || familyRequest,
     requesterKnown: prior.requesterKnown && !(familyRequest && requesterUnknown),

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { selectVoice, readAloud, startRecognition, type Recognition } from './speech'
+import type { Language } from './parser'
 
 const voice = (lang: string, name = '') => ({ lang, name }) as SpeechSynthesisVoice
 const utterance = (text: string) => ({ text }) as SpeechSynthesisUtterance
@@ -26,17 +27,23 @@ it('does not speak a private amount', () => {
   expect(synthesis.speak.mock.calls[0][0].text).toBe('Review the amount on screen')
 })
 
-function fixture() {
+function fixture(language: Language = 'hi') {
   const recognition: Recognition = {
     lang: '', interimResults: false, continuous: true, onresult: null, onerror: null,
     onend: null, onspeechend: null, start: vi.fn(), stop: vi.fn(), abort: vi.fn(),
   }
   const callbacks = { onTranscript: vi.fn(), onFinal: vi.fn(), onError: vi.fn() }
-  const session = startRecognition(recognition, 'hi', callbacks)
+  const session = startRecognition(recognition, language, callbacks)
   return { recognition, callbacks, session }
 }
 
 const result = (transcript: string, isFinal = false) => ({ isFinal, 0: { transcript } })
+
+it('uses the Hindi recognition locale and an Indian English device voice for Roman Hinglish', () => {
+  expect(fixture('hinglish').recognition.lang).toBe('hi-IN')
+  const voices = [voice('hi-IN'), voice('en-IN')]
+  expect(selectVoice(voices, 'hinglish')).toBe(voices[1])
+})
 
 it('publishes complete editable revisions, including retractions, and finalizes once', () => {
   const { recognition, callbacks } = fixture()

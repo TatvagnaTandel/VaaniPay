@@ -28,6 +28,18 @@ describe('payment intent', () => {
     expect(parseIntent(input, language)).toMatchObject({ action: 'send', amount, ambiguity: [] })
   })
 
+  it.each<[string, Language]>([
+    ['Send ₹150 to Keshav', 'en'],
+    ['डेढ़ सौ रुपये केशव को भेजना है', 'hi'],
+    ['દોઢસો રૂપિયા કેશવને મોકલવા છે', 'gu'],
+    ['Keshav ne 150 rupiya mokalva chhe', 'gu'],
+    ['Keshav ko dedh sau rupaye bhejo', 'hinglish'],
+  ])('resolves the same saved Keshav for %s', (input, language) => {
+    const intent = parseIntent(input, language)
+    expect(intent).toMatchObject({ action: 'send', amount: 150, language, ambiguity: [] })
+    expect(resolveContacts(intent.recipientRef ?? '').map(contact => contact.id)).toEqual(['keshav'])
+  })
+
   it('keeps an unfamiliar recipient in an amount-first Hindi request', () => {
     const parsed = parseIntent('डेढ़ सौ रुपया XYZ को भेजना है', 'en')
     expect(parsed).toMatchObject({ action: 'send', language: 'hi', amount: 150, recipientRef: 'xyz', ambiguity: [] })
@@ -44,6 +56,30 @@ describe('payment intent', () => {
     expect(parseIntent('mere bete ko itna bhejo', 'hinglish')).toMatchObject({
       action: 'send', recipientRef: 'my son', amount: null, ambiguity: ['missing_amount'],
     })
+  })
+
+  it.each(['shop 24', 'shop24@demo'])('keeps digits in the recipient %s', recipient => {
+    expect(parseIntent(`Send 250 to ${recipient}`, 'en')).toMatchObject({
+      action: 'send', amount: 250, recipientRef: recipient, ambiguity: [],
+    })
+    expect(parseIntent(`Send to ${recipient}`, 'en')).toMatchObject({
+      action: 'send', amount: null, recipientRef: recipient, ambiguity: ['missing_amount'],
+    })
+  })
+
+  it('keeps a currency-marked amount after a recipient that contains digits', () => {
+    expect(parseIntent('Pay to Shop 24 ₹250', 'en')).toMatchObject({
+      action: 'send', amount: 250, recipientRef: 'shop 24', ambiguity: [],
+    })
+  })
+
+  it.each([
+    ['Send ₹250 for groceries to Rahul', 'rahul', 'groceries', []],
+    ['Send ₹250 to Rahul for an Uber to the airport', 'rahul', 'an uber to the airport', []],
+    ['Send ₹250 for an Uber to the airport', null, 'an uber to the airport', ['missing_recipient']],
+    ['Send ₹250 for a ride to the airport to Shop 24', 'shop 24', 'a ride to the airport', []],
+  ])('parses the recipient and purpose in %s', (input, recipientRef, purpose, ambiguity) => {
+    expect(parseIntent(input, 'en')).toMatchObject({ amount: 250, recipientRef, purpose, ambiguity })
   })
 
   it.each(['0', '-250', '2.500', '250.123', '1,50', '2e3', '2/3', '250 thousand million', '250 USD', '250 paise'])('declines an unsupported or invalid monetary value %s', (amount) => {

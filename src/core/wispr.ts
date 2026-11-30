@@ -202,9 +202,12 @@ function runWispr(token: string, language: Language, events: WisprEvents): Wispr
   return { finish, stop }
 }
 
-export function createWisprProvider(token: string): WisprProvider | undefined {
-  if (!wisprTokenExpiry(token) || typeof WebSocket === 'undefined' || typeof AudioContext === 'undefined' ||
-    typeof AudioWorkletNode === 'undefined' || !globalThis.navigator?.mediaDevices?.getUserMedia) return
+export function supportsWisprDictation() {
+  return typeof WebSocket === 'function' && typeof AudioContext === 'function' &&
+    typeof AudioWorkletNode === 'function' && typeof globalThis.navigator?.mediaDevices?.getUserMedia === 'function'
+}
 
+export function createWisprProvider(token: string): WisprProvider | undefined {
+  if (!supportsWisprDictation() || !wisprTokenExpiry(token)) return
   return { start: (language, events) => runWispr(token, language, events) }
 }

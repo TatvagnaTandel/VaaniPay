@@ -24,7 +24,9 @@ export interface PaymentDraft {
   recipient: Payee | null
   recipientRef?: string
   amount: number | null
+  amountFromQr?: boolean
   purpose: string
+  purposeFromQr?: boolean
   recurring: boolean
   recipientAmbiguous: boolean
   amountAmbiguous: boolean
@@ -82,10 +84,11 @@ export interface PaymentState {
 }
 
 export type PaymentEvent =
-  | { type: 'LISTEN' | 'INTERPRET' | 'START_SCAN' | 'STOP_SCAN' | 'CANCEL' | 'INTERRUPT' | 'RESET' }
+  | { type: 'LISTEN' | 'START_SCAN' | 'CANCEL' | 'INTERRUPT' | 'RESET' }
+  | { type: 'INTERPRET'; fresh?: boolean }
   | { type: 'RESOLVE'; draft: PaymentDraft; now: number }
   | { type: 'SCAN_MATCH'; qr: QrPayload; now: number }
-  | { type: 'CONFIRM' | 'VERIFY' | 'RECONFIRM' | 'RESUME' | 'STOP_LISTEN'; now: number }
+  | { type: 'CONFIRM' | 'VERIFY' | 'RECONFIRM' | 'RESUME' | 'STOP_LISTEN' | 'STOP_SCAN'; now: number }
   | { type: 'AUTHORIZE'; now: number; injectFailure?: boolean }
   | { type: 'SET_MODE'; mode: AccountMode }
   | { type: 'SET_SCENARIO' | 'COMPLETE_SCENARIO'; scenario: PracticeScenario }
@@ -169,6 +172,8 @@ function validDraft(value: unknown): value is PaymentDraft {
     (value.recipient === null || validRecipient(value.recipient)) &&
     (value.recipientRef === undefined || typeof value.recipientRef === 'string') &&
     (value.amount === null || validAmount(value.amount)) && typeof value.purpose === 'string' &&
+    (value.amountFromQr === undefined || typeof value.amountFromQr === 'boolean') &&
+    (value.purposeFromQr === undefined || typeof value.purposeFromQr === 'boolean') &&
     typeof value.recurring === 'boolean' && typeof value.recipientAmbiguous === 'boolean' &&
     typeof value.amountAmbiguous === 'boolean' && typeof value.familyRequest === 'boolean' &&
     typeof value.requesterKnown === 'boolean' && (value.qr === null || validQr(value.qr))
@@ -201,7 +206,7 @@ function loadAccount(saved: unknown, mode: AccountMode): Account {
 export function createPaymentState(saved?: unknown): PaymentState {
   const snapshot = isRecord(saved) && saved.version === 1 ? saved : {}
   const mode = snapshot.mode === 'practice' ? 'practice' : 'main'
-  const draft = validDraft(snapshot.draft) ? snapshot.draft : null
+  const draft = validDraft(snapshot.draft) && (snapshot.draft.action !== 'unknown' || snapshot.draft.qr) ? snapshot.draft : null
   const accounts = isRecord(snapshot.accounts) ? snapshot.accounts : {}
   const practiceCompletions = { ...emptyCompletions }
   if (isRecord(snapshot.practiceCompletions)) {
@@ -312,10 +317,12 @@ export function paymentReducer(state: PaymentState, event: PaymentEvent): Paymen
       return state.draft ? reviewDraft(state, state.draft, event.now) : clearFlow(state, 'idle')
     case 'INTERPRET':
       if (state.phase === 'scanning' || state.phase === 'interpreting') return state
-      return { ...(isTerminal(state.phase) ? clearFlow(state, 'idle') : state), phase: 'interpreting', shield: null }
+      return { ...(event.fresh || isTerminal(state.phase) ? clearFlow(state, 'idle') : state), phase: 'interpreting', shield: null }
     case 'RESOLVE': {
       if (state.phase !== 'interpreting' || !validDraft(event.draft)) return state
-      const draft = { ...event.draft, qr: state.draft?.qr ?? event.draft.qr }
+      const priorQr = state.draft?.qr
+      const action = priorQr && state.draft?.action === 'receive' ? 'receive' : event.draft.action
+      const draft = { ...event.draft, action, qr: priorQr ?? event.draft.qr }
       return reviewDraft(state, draft, event.now)
     }
     case 'START_SCAN': {
@@ -330,13 +337,21 @@ export function paymentReducer(state: PaymentState, event: PaymentEvent): Paymen
       const recipient = intendedRecipient ?? (draft.recipientAmbiguous ? null : {
         id: `qr:${normalizeAddress(qr.address)}`, name: qr.payee, address: qr.address,
       })
+      // An older scan may have copied the amount and note into the draft.
+      const legacyAmount = draft.amountFromQr === undefined && !!draft.qr && draft.amount !== null
+      const amount = draft.amountFromQr || legacyAmount ? null : draft.amount
+      const purpose = (draft.purposeFromQr ?? !!draft.qr) ? '' : draft.purpose
+      const amountAmbiguous = draft.amountAmbiguous || legacyAmount
+      const amountFromQr = !amountAmbiguous && amount === null && qr.amount !== null
+      const purposeFromQr = !purpose && !!qr.note
       return reviewDraft(state, {
         ...draft, qr, recipient, action: draft.action === 'receive' ? 'receive' : 'send',
-        amount: draft.amount ?? (draft.amountAmbiguous ? null : qr.amount), purpose: draft.purpose || qr.note,
+        amount: amountFromQr ? qr.amount : amount, amountAmbiguous, amountFromQr,
+        purpose: purposeFromQr ? qr.note : purpose, purposeFromQr,
       }, event.now)
     }
     case 'STOP_SCAN':
-      return state.phase === 'scanning' ? { ...state, phase: 'clarifying', shield: null } : state
+      return state.phase === 'scanning' && state.draft ? reviewDraft(state, state.draft, event.now) : state
     case 'CONFIRM':
       return state.phase === 'awaiting_confirmation' ? { ...state, phase: 'verifying', shield: null } : state
     case 'VERIFY':

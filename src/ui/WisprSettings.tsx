@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import type { Language } from '../core/parser'
-import { wisprTokenExpiry } from '../core/wispr'
+import { supportsWisprDictation, wisprTokenExpiry } from '../core/wispr'
 import { local } from './copy'
 
 interface WisprSettingsProps {
@@ -70,9 +70,11 @@ export function WisprSettings({ language, token, onTokenChange }: WisprSettingsP
     <section className="panel settings-group" aria-labelledby="wispr-title">
       <h2 id="wispr-title">Wispr Flow</h2>
       <p>{t('Optional dictation for approved Wispr organizations. While enabled, the mic sends your speech to Wispr Flow for transcription.', 'Wispr के स्वीकृत संगठनों के लिए वैकल्पिक डिक्टेशन। चालू होने पर आपकी आवाज़ लिखने के लिए Wispr Flow को भेजी जाती है।', 'માન્ય Wispr સંસ્થાઓ માટે વૈકલ્પિક ડિક્ટેશન. સક્રિય હોય ત્યારે માઇક લખાણ બનાવવા તમારો અવાજ Wispr Flowને મોકલે છે.')}</p>
-      {token ? (
+      {!supportsWisprDictation() ? (
+        <p role="status">{t('Wispr dictation is unavailable in this browser.', 'इस ब्राउज़र में Wispr डिक्टेशन उपलब्ध नहीं है।', 'આ બ્રાઉઝરમાં Wispr ડિક્ટેશન ઉપલબ્ધ નથી.', 'Is browser mein Wispr dictation available nahi hai.')}</p>
+      ) : token ? (
         <>
-          <p role="status">{t('Enabled in this tab until your token expires.', 'टोकन की अवधि तक इस टैब में चालू है।', 'ટોકન સમાપ્ત થાય ત્યાં સુધી આ ટૅબમાં સક્રિય છે.')}</p>
+          <p role="status">{t('Ready to connect when you use the microphone.', 'माइक्रोफ़ोन इस्तेमाल करने पर Wispr से कनेक्शन शुरू होगा।', 'માઇક્રોફોન વાપરશો ત્યારે Wispr સાથે કનેક્શન શરૂ થશે.', 'Microphone use karne par Wispr se connection shuru hoga.')}</p>
           <button className="button secondary-button" type="button" onClick={() => onTokenChange('')}>
             {t('Turn off Wispr dictation', 'Wispr डिक्टेशन बंद करें', 'Wispr ડિક્ટેશન બંધ કરો')}
           </button>

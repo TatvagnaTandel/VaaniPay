@@ -145,6 +145,8 @@ textarea::placeholder, input::placeholder { color:var(--muted); opacity:1 }
 .activity-amount { font-variant-numeric:tabular-nums; font-weight:670; white-space:nowrap }
 .activity-row { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:11px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
 .activity-row:last-child { border-bottom:0 }
+.contact-row { flex-wrap:wrap }
+.contact-actions.flow-actions { margin-top:0 }
 .activity-list { list-style:none; padding:0; margin:4px 0 0 }
 .empty-activity { display:flex; gap:10px; align-items:center; padding:13px 0 2px; border-top:1px solid var(--line) }
 .empty-activity strong { color:var(--ink); font-weight:680 }
@@ -187,6 +189,10 @@ label.setting-option { flex-wrap:wrap }
 .scanner-panel summary { cursor:pointer; align-content:center; font-weight:650 }
 .scanner-panel input { min-width:0; width:100% }
 .settings-group label, .request-source { min-height:48px }
+.developer-api code { overflow-wrap:anywhere }
+.developer-api-key { font-family:monospace; overflow-wrap:anywhere; border-color:var(--line) }
+.developer-api .button[aria-disabled=true] { cursor:default; opacity:.65 }
+.developer-api > [role=status]:empty { margin-top:-12px }
 .request-source { justify-content:flex-start; cursor:pointer }
 .request-source input { flex:0 0 22px; width:22px; height:22px; accent-color:var(--green) }
 

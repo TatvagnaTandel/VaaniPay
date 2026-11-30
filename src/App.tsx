@@ -1,47 +1,53 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
-  Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, BookOpen,
+  Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, BookOpen, BookUser,
   Check, CircleHelp, Eye, EyeOff, Fingerprint, Keyboard, Languages, LockKeyhole, Mic,
   Pill, QrCode, ReceiptText, Settings2, ShieldCheck, Square, TriangleAlert, Users, Wallet,
 } from 'lucide-react'
-import { confirmAlias, contacts, resolveContacts, type Contact } from './core/contacts'
+import { confirmAlias, contacts, loadCustomContacts, resolveContacts, type Contact } from './core/contacts'
 import {
-  createPaymentState, emptyDraft, paymentReducer, paymentSnapshot, type PaymentDraft as Draft, type Transaction,
+  createPaymentState, emptyDraft, paymentReducer, paymentSnapshot, type PaymentDraft as Draft, type PaymentEvent, type Transaction,
 } from './core/engine'
 import { parseIntent, type Language } from './core/parser'
 import { getScenarios } from './core/practice'
 import { createWisprProvider, wisprTokenExpiry } from './core/wispr'
+import { Contacts } from './ui/Contacts'
+import { DeveloperApi, useDeveloperApiKey } from './ui/DeveloperApi'
 import { WisprSettings } from './ui/WisprSettings'
 import { QRScanner, useSpeech } from './ui/Media'
-import { contactPayee, draftFor, isApproval, isCancellation } from './ui/command'
-import { contactDescription, languageNames, locales, local, money, prompts, shieldExplanation } from './ui/copy'
+import { contactPayee, draftFor, isApproval, isCancellation, startsNewCommand } from './ui/command'
+import {
+  contactDescription, decodeLanguagePreference, isLanguage, languageNames, languageStorageKey,
+  locales, local, money, paymentClarification, paymentCompletion, paymentReview, prompts, shieldExplanation,
+} from './ui/copy'
 
-type Page = 'assistant' | 'activity' | 'practice' | 'settings' | 'help'
+type Page = 'assistant' | 'activity' | 'contacts' | 'practice' | 'settings' | 'help'
 type AccessMode = 'beginner' | 'visual' | 'motor' | 'independent'
 type TextSize = 'standard' | 'large' | 'larger'
+type StorageScope = 'localStorage' | 'sessionStorage'
 
 const storage = {
   payment: 'vaanipay.payment.v1',
-  language: 'vaanipay.language.v1',
   aliases: 'vaanipay.aliases.v1',
+  contacts: 'vaanipay.contacts.v1',
   preferences: 'vaanipay.preferences.v1',
 }
 
-function readLocal(key: string): unknown {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null }
+function readSaved(scope: StorageScope, key: string): unknown {
+  try { return JSON.parse(window[scope].getItem(key) ?? 'null') } catch { return null }
 }
 
-function saveLocal(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Storage can be disabled. */ }
+function save(scope: StorageScope, key: string, value: unknown) {
+  try {
+    window[scope].setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
 }
 
-function initialLanguage(): Language {
-  const value = readLocal(storage.language)
-  return typeof value === 'string' && Object.hasOwn(languageNames, value) ? value as Language : 'en'
-}
-
-function initialPreferences() {
-  const saved = readLocal(storage.preferences) as Record<string, unknown> | null
+function initialPreferences(scope: StorageScope) {
+  const saved = readSaved(scope, storage.preferences) as Record<string, unknown> | null
   const sizes = ['standard', 'large', 'larger']
   const modes = ['beginner', 'visual', 'motor', 'independent']
   return {
@@ -52,10 +58,10 @@ function initialPreferences() {
   }
 }
 
-function initialAliases(): Record<string, string> {
-  const saved = readLocal(storage.aliases)
+function initialAliases(scope: StorageScope, directory: readonly Contact[]): Record<string, string> {
+  const saved = readSaved(scope, storage.aliases)
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
-  return Object.fromEntries(Object.entries(saved).filter(([, id]) => contacts.some((contact) => contact.id === id)))
+  return Object.fromEntries(Object.entries(saved).filter(([, id]) => directory.some((contact) => contact.id === id)))
 }
 
 function inactive(phase: string) {
@@ -88,23 +94,30 @@ function WalletActivity({ transactions, language }: { transactions: Transaction[
   )
 }
 
-export default function App() {
-  const [state, dispatch] = useReducer(paymentReducer, undefined, () => createPaymentState(readLocal(storage.payment)))
-  const [language, setLanguage] = useState(initialLanguage)
-  const [preferences, setPreferences] = useState(initialPreferences)
+export default function App({ scope = 'localStorage' }: { scope?: StorageScope }) {
+  const [state, setState] = useState(() => createPaymentState(readSaved(scope, storage.payment)))
+  const currentPayment = useRef(state)
+  const [paymentSaveFailure, setPaymentSaveFailure] = useState<'payment' | 'progress' | null>(null)
+  const [language, setLanguage] = useState(() => decodeLanguagePreference(readSaved(scope, languageStorageKey)))
+  const [preferences, setPreferences] = useState(() => initialPreferences(scope))
+  const [languageSaveFailed, setLanguageSaveFailed] = useState(false)
+  const [preferenceSaveFailed, setPreferenceSaveFailed] = useState(false)
   const [wisprToken, setWisprToken] = useState('')
+  const developerApiKey = useDeveloperApiKey()
   const wisprProvider = useMemo(() => createWisprProvider(wisprToken), [wisprToken])
-  const [aliases, setAliases] = useState(initialAliases)
+  const [customContacts, setCustomContacts] = useState(() => loadCustomContacts(readSaved(scope, storage.contacts)))
+  const [aliases, setAliases] = useState(() => initialAliases(scope, [...contacts, ...customContacts]))
   const [page, setPage] = useState<Page>('assistant')
   const [input, setInput] = useState('')
   const [inputNote, setInputNote] = useState('')
   const [showContacts, setShowContacts] = useState(false)
-  const [pendingAlias, setPendingAlias] = useState<{ phrase: string; id: string } | null>(null)
+  const [pendingAlias, setPendingAlias] = useState<{ phrase: string; id: string; saveFailed?: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
   const [reviewedVoiceCommand, setReviewedVoiceCommand] = useState('')
   const composer = useRef<HTMLTextAreaElement>(null)
   const pageHeading = useRef<HTMLHeadingElement>(null)
   const stepHeading = useRef<HTMLHeadingElement>(null)
+  const firstContact = useRef<HTMLButtonElement>(null)
   const lastPage = useRef<Page>('assistant')
   const lastStep = useRef('idle')
   const lastSpeech = useRef('')
@@ -116,29 +129,20 @@ export default function App() {
   const inPractice = state.mode === 'practice'
   const scenarios = useMemo(() => getScenarios(language), [language])
   const scenario = scenarios.find((item) => item.id === state.scenario)
-  const familyPayee = contacts.some((contact) => contact.id === draft?.recipient?.id && contact.kind === 'family')
+  const directory = inPractice ? contacts : [...contacts, ...customContacts]
+  const familyPayee = directory.some((contact) => contact.id === draft?.recipient?.id && contact.kind === 'family')
   const highContrast = preferences.highContrast || preferences.mode === 'visual'
   const detailedGuidance = preferences.mode === 'beginner' || preferences.mode === 'visual'
   const practiceGuidance = scenario && state.practiceCompletions[scenario.id] < 3
-  const savedCandidates = draft?.recipientRef ? resolveContacts(draft.recipientRef, aliases) : []
+  const savedCandidates = draft?.recipientRef && draft.recipientRef !== 'pharmacist'
+    ? resolveContacts(draft.recipientRef, aliases, directory) : []
   const canOfferContacts = draft?.action === 'send' && !draft.recipient
   const candidates = savedCandidates.length > 1 ? savedCandidates : showContacts
-    ? draft?.recipientRef === 'pharmacist' ? contacts.filter((contact) => contact.kind === 'merchant') : contacts
+    ? draft?.recipientRef === 'pharmacist' ? directory.filter((contact) =>
+      contact.kind === 'merchant' || contact.id.startsWith('custom:')) : directory
     : []
   const draftAmount = draft?.amount == null ? '' : money(draft.amount, language)
   const payee = draft?.recipient?.name ?? ''
-  const readBack = t(
-    `You’re about to send ${draftAmount} from your demo balance to ${payee}. Does that look right?`,
-    `आपके डेमो खाते से ${payee} को ${draftAmount} भेजने हैं। क्या यह सही है?`,
-    `તમારા ડેમો ખાતામાંથી ${payee}ને ${draftAmount} મોકલવાના છે. બરાબર છે?`,
-    `Aapke demo account se ${payee} ko ${draftAmount} bhejne hain. Sahi hai?`,
-  )
-  const privateReadBack = t(
-    `This payment is for ${payee}. Check the amount on screen. Does that look right?`,
-    `पैसे ${payee} को भेजने हैं। स्क्रीन पर रकम देख लें। क्या यह सही है?`,
-    `પૈસા ${payee}ને મોકલવાના છે. સ્ક્રીન પર રકમ જોઈ લો. બરાબર છે?`,
-    `Paise ${payee} ko bhejne hain. Rakam screen par dekh lein. Sahi hai?`,
-  )
   const onTranscript = (sentence: string) => {
     const base = dictationBase.current
     const separator = base && !/\s$/u.test(base) ? ' ' : ''
@@ -151,6 +155,20 @@ export default function App() {
   }
   const speech = useSpeech({ language, privateMode: preferences.privateMode, onTranscript, onFinal, wisprProvider })
   const stopSpeech = speech.stop
+  const dispatch = useCallback((event: PaymentEvent) => {
+    const previous = currentPayment.current
+    const next = paymentReducer(previous, event)
+    if (next === previous) return
+    const saved = save(scope, storage.payment, paymentSnapshot(next))
+    // A new ledger entry must be durable before the UI or speech can announce it.
+    if (!saved && next.accounts !== previous.accounts) {
+      setPaymentSaveFailure('payment')
+      return
+    }
+    currentPayment.current = next
+    setState(next)
+    setPaymentSaveFailure(saved ? null : 'progress')
+  }, [scope])
 
   useEffect(() => {
     if (!wisprToken) return
@@ -159,10 +177,6 @@ export default function App() {
     return () => window.clearTimeout(timeout)
   }, [wisprToken])
 
-  useEffect(() => { saveLocal(storage.payment, paymentSnapshot(state)) }, [state])
-  useEffect(() => { saveLocal(storage.language, language) }, [language])
-  useEffect(() => { saveLocal(storage.aliases, aliases) }, [aliases])
-  useEffect(() => { saveLocal(storage.preferences, preferences) }, [preferences])
   useEffect(() => {
     document.documentElement.lang = locales[language]
     return () => { document.documentElement.lang = 'en' }
@@ -183,15 +197,15 @@ export default function App() {
       document.removeEventListener('visibilitychange', interrupt)
       window.removeEventListener('pagehide', pause)
     }
-  }, [stopSpeech])
+  }, [dispatch, stopSpeech])
 
   useEffect(() => {
     if (phase === 'listening' && !speech.listening) dispatch({ type: 'STOP_LISTEN', now: Date.now() })
-  }, [phase, speech.listening])
+  }, [dispatch, phase, speech.listening])
 
   useEffect(() => {
     if (phase === 'verifying' && !shield && !interrupted) dispatch({ type: 'VERIFY', now: Date.now() })
-  }, [phase, shield, interrupted])
+  }, [dispatch, phase, shield, interrupted])
 
   useEffect(() => {
     if (!scenario || !inPractice) return
@@ -201,40 +215,37 @@ export default function App() {
     if (outcome === scenario.expected && !state.practiceRecorded) {
       dispatch({ type: 'COMPLETE_SCENARIO', scenario: scenario.id })
     }
-  }, [phase, result, scenario, shield, inPractice, state.practiceRecorded])
+  }, [dispatch, phase, result, scenario, shield, inPractice, state.practiceRecorded])
 
   let stepTitle = ''
   let stepText = ''
   let privateStepText = ''
+  let compactStep: { text: string; privateText: string } | undefined
+  let nativeStep: { text: string; privateText: string } | undefined
+  let clarification: ReturnType<typeof paymentClarification> | undefined
   if (interrupted) {
     stepTitle = t('Resume your draft?', 'ड्राफ्ट फिर से शुरू करें?', 'ડ્રાફ્ટ ફરી શરૂ કરો?', 'Draft phir se shuru karein?')
     stepText = t('Your payment is on hold. Open the draft to check it again, or discard it.', 'आपका भुगतान रुका हुआ है। फिर से देखने के लिए ड्राफ्ट खोलें या उसे हटा दें।', 'તમારી ચુકવણી અટકેલી છે. ફરી ચકાસવા ડ્રાફ્ટ ખોલો અથવા કાઢી નાખો.', 'Payment ruki hui hai. Dobara check karne ke liye draft kholein ya hata dein.')
   } else if (phase === 'clarifying' && draft) {
-    if (draft.action === 'receive') {
-      stepTitle = t('Check a refund QR', 'रिफंड QR जाँचें', 'રિફંડ QR ચકાસો', 'Refund ka QR check karein')
-      stepText = t('Scan the QR to see whether it would bring money in or send money out.', 'QR स्कैन करके देखें कि इससे पैसे आएँगे या आपके खाते से जाएँगे।', 'QR સ્કેન કરીને જુઓ કે પૈસા આવશે કે તમારા ખાતામાંથી જશે.', 'QR scan karke dekhein ki paise aayenge ya aapke account se jayenge.')
-    } else if (canOfferContacts) {
-      stepTitle = t('Who should receive it?', 'पैसे किसे भेजने हैं?', 'પૈસા કોને મોકલવા છે?', 'Paise kise bhejne hain?')
-      stepText = candidates.length > 1 && savedCandidates.length > 1
-        ? t('More than one saved contact matches. Pick the person you meant.', 'एक से ज़्यादा संपर्क मेल खाते हैं। सही व्यक्ति चुनें।', 'એકથી વધુ સાચવેલા સંપર્કો મેળ ખાય છે. યોગ્ય વ્યક્તિ પસંદ કરો.', 'Ek se zyada saved contacts mil gaye. Sahi vyakti chunein.')
-        : draft.recipientRef === 'pharmacist'
-          ? t('Choose your saved pharmacist or scan their QR.', 'अपने दवा वाले का संपर्क चुनें या उनका QR स्कैन करें।', 'સાચવેલા દવાવાળાને પસંદ કરો અથવા તેમનો QR સ્કેન કરો.', 'Saved davawale ko chunein ya unka QR scan karein.')
-          : t('Choose a saved contact, enter a name, or scan their QR.', 'संपर्क चुनें, नाम लिखें या उनका QR स्कैन करें।', 'સાચવેલો સંપર્ક પસંદ કરો, નામ દાખલ કરો અથવા તેમનો QR સ્કેન કરો.', 'Saved contact chunein, naam likhein, ya unka QR scan karein.')
-    } else if (draft.action === 'unknown') {
-      stepTitle = t('Tell me what you want to do', 'बताएँ कि आपको क्या करना है', 'તમે શું કરવા માંગો છો તે કહો', 'Batayein ki aap kya karna chahte hain')
-      stepText = t('Tell me who to pay and how much, or ask for your balance.', 'बताएँ कि किसे और कितने पैसे भेजने हैं, या अपना बैलेंस पूछें।', 'કોને અને કેટલા પૈસા મોકલવા છે તે કહો, અથવા તમારું બેલેન્સ પૂછો.', 'Batayein kisko aur kitne paise bhejne hain, ya apna balance poochhein.')
-    } else {
-      stepTitle = t('What is the amount?', 'राशि कितनी है?', 'રકમ કેટલી છે?', 'Kitne paise bhejne hain?')
-      stepText = draft.amountAmbiguous
-        ? t('Enter one exact amount in rupees.', 'रुपयों में एक सही राशि लिखें।', 'રૂપિયામાં એક ચોક્કસ રકમ દાખલ કરો.', 'Rupees mein sirf ek sahi rakam likhein.')
-        : t('Enter the amount to send in rupees.', 'भेजने की राशि रुपयों में लिखें।', 'મોકલવાની રકમ રૂપિયામાં દાખલ કરો.', 'Bhejne ki rakam rupees mein likhein.')
-    }
+    const kind = draft.action === 'receive' ? 'refund'
+      : canOfferContacts && savedCandidates.length > 1 ? 'ambiguousRecipient'
+      : canOfferContacts && draft.recipientRef === 'pharmacist' ? 'pharmacist'
+      : canOfferContacts ? 'recipient'
+      : draft.action === 'unknown' ? 'intent'
+      : draft.amountAmbiguous ? 'ambiguousAmount' : 'amount'
+    clarification = paymentClarification(language, kind, editing ? '' : reviewedVoiceCommand, canOfferContacts ? draftAmount : '')
+    stepTitle = clarification.title
+    stepText = clarification.text
+    compactStep = clarification.compact
   } else if (phase === 'scanning') {
     stepTitle = t('Scan a payment QR', 'भुगतान QR स्कैन करें', 'ચુકવણી QR સ્કેન કરો', 'Payment QR scan karein')
   } else if (phase === 'awaiting_confirmation') {
-    stepTitle = t('Review the payment', 'पैसे भेजने से पहले देख लें', 'પૈસા મોકલતાં પહેલાં ચકાસી લો', 'Payment ki details dekh lein')
-    stepText = readBack
-    privateStepText = privateReadBack
+    const review = paymentReview(language, draft?.recipient, draftAmount)
+    stepTitle = review.title
+    stepText = review.text
+    privateStepText = review.privateText
+    compactStep = review.compact
+    nativeStep = review.spoken
   } else if (phase === 'verifying') {
     stepTitle = shield?.level === 'CAUTION'
       ? t('Check this warning', 'यह चेतावनी देखें', 'આ ચેતવણી ચકાસો', 'Yeh warning padhein')
@@ -250,24 +261,19 @@ export default function App() {
       : t('You’ve confirmed the warning. Tap the button below to finish this demo payment.', 'आपने चेतावनी देखकर पुष्टि कर दी है। डेमो भुगतान पूरा करने के लिए नीचे का बटन दबाएँ।', 'તમે ચેતવણી જોઈને પુષ્ટિ કરી છે. ડેમો ચુકવણી પૂરી કરવા નીચેનું બટન દબાવો.', 'Aapne warning dekh kar confirm kiya hai. Demo payment poori karne ke liye neeche ka button dabayein.')
   } else if (phase === 'completed') {
     const transaction = result?.kind === 'payment' ? result.transaction : null
-    stepTitle = transaction ? t('Simulated payment complete', 'सिम्युलेटेड भुगतान पूरा हुआ', 'સિમ્યુલેટેડ ચુકવણી પૂર્ણ', 'Simulated payment poora hua') : t('Your current balance', 'आपका वर्तमान बैलेंस', 'તમારું વર્તમાન બેલેન્સ', 'Aapka abhi ka balance')
     if (transaction) {
-      const amount = money(transaction.amount, language)
-      stepText = t(
-        `${amount} sent to ${transaction.recipient.name}. Reference ${transaction.id}.`,
-        `${transaction.recipient.name} को ${amount} भेजे गए। संदर्भ ${transaction.id}।`,
-        `${transaction.recipient.name}ને ${amount} મોકલાયા. સંદર્ભ ${transaction.id}.`,
-        `${transaction.recipient.name} ko ${amount} bheje gaye. Reference ${transaction.id}.`,
-      )
-      privateStepText = t(
-        `Simulated payment sent to ${transaction.recipient.name}. Reference ${transaction.id}.`,
-        `सिम्युलेटेड भुगतान ${transaction.recipient.name} को भेजा गया। संदर्भ ${transaction.id}।`,
-        `સિમ્યુલેટેડ ચુકવણી ${transaction.recipient.name}ને મોકલાઈ. સંદર્ભ ${transaction.id}.`,
-        `Simulated payment ${transaction.recipient.name} ko bheja gaya. Reference ${transaction.id}.`,
-      )
-    } else if (result?.kind === 'balance') {
-      stepText = money(result.balance, language)
-      privateStepText = t('Your balance is displayed on screen.', 'आपका बैलेंस स्क्रीन पर है।', 'તમારું બેલેન્સ સ્ક્રીન પર છે.', 'Aapka balance screen par dikh raha hai.')
+      const completion = paymentCompletion(language, transaction)
+      stepTitle = completion.title
+      stepText = completion.text
+      privateStepText = completion.privateText
+      compactStep = completion.compact
+      nativeStep = completion.spoken
+    } else {
+      stepTitle = t('Your current balance', 'आपका वर्तमान बैलेंस', 'તમારું વર્તમાન બેલેન્સ', 'Aapka abhi ka balance')
+      if (result?.kind === 'balance') {
+        stepText = money(result.balance, language)
+        privateStepText = t('Your balance is displayed on screen.', 'आपका बैलेंस स्क्रीन पर है।', 'તમારું બેલેન્સ સ્ક્રીન પર છે.', 'Aapka balance screen par dikh raha hai.')
+      }
     }
   } else if (phase === 'failed') {
     stepTitle = t('Payment failed', 'भुगतान विफल', 'ચુકવણી નિષ્ફળ', 'Payment fail ho gaya')
@@ -277,8 +283,10 @@ export default function App() {
   } else if (phase === 'cancelled') {
     stepTitle = t('Payment cancelled', 'भुगतान रद्द हुआ', 'ચુકવણી રદ થઈ', 'Payment cancel ho gaya')
   }
-  const spokenStep = [stepTitle, stepText].filter(Boolean).join('. ')
-  const privateSpokenStep = [stepTitle, privateStepText || stepText].filter(Boolean).join('. ')
+  const spokenStep = clarification?.spoken ?? [stepTitle, stepText].filter(Boolean).join('. ')
+  const privateSpokenStep = clarification?.privateSpoken ?? [stepTitle, privateStepText || stepText].filter(Boolean).join('. ')
+  const nativeSpokenStep = nativeStep ? `${stepTitle}. ${nativeStep.text}` : spokenStep
+  const privateNativeSpokenStep = nativeStep ? `${stepTitle}. ${nativeStep.privateText}` : privateSpokenStep
   const stepKey = page === 'assistant' ? (interrupted ? 'paused' : phase) : ''
 
   useEffect(() => {
@@ -295,15 +303,19 @@ export default function App() {
   }, [page, stepKey, stepTitle])
 
   useEffect(() => {
-    if (page !== 'assistant' || !stepTitle || speech.listening || !speech.voiceAvailable || document.visibilityState === 'hidden') return
-    const message = preferences.privateMode ? privateSpokenStep : spokenStep
+    if (showContacts) firstContact.current?.focus()
+  }, [showContacts])
+
+  useEffect(() => {
+    if (page !== 'assistant' || !stepTitle || editing || speech.listening || !speech.voiceAvailable || document.visibilityState === 'hidden') return
+    const message = preferences.privateMode ? privateNativeSpokenStep : nativeSpokenStep
     if (message === lastSpeech.current) return
     lastSpeech.current = message
     if (phase === 'awaiting_confirmation' || phase === 'completed' || phase === 'blocked' ||
         shield?.level === 'CAUTION' || (detailedGuidance && !interrupted)) {
-      speech.speak(spokenStep, privateSpokenStep)
+      speech.speak(nativeSpokenStep, privateNativeSpokenStep, compactStep)
     }
-  }, [page, stepTitle, spokenStep, privateSpokenStep, speech, phase, shield, detailedGuidance, interrupted, preferences.privateMode])
+  }, [page, stepTitle, nativeSpokenStep, privateNativeSpokenStep, compactStep, speech, phase, shield, detailedGuidance, interrupted, editing, preferences.privateMode])
 
   function changePage(next: Page) {
     if (next === page) return
@@ -314,9 +326,32 @@ export default function App() {
     setPage(next)
   }
 
+  function saveContacts(next: Contact[]) {
+    if (!save(scope, storage.contacts, next)) return false
+    setCustomContacts(next)
+    const known = new Set([...contacts, ...next].map(contact => contact.id))
+    const savedAliases = Object.entries(aliases)
+    const remaining = savedAliases.filter(([, id]) => known.has(id))
+    if (remaining.length < savedAliases.length) {
+      const nextAliases = Object.fromEntries(remaining)
+      save(scope, storage.aliases, nextAliases)
+      setAliases(nextAliases)
+    }
+    return true
+  }
+
   function changePreference<K extends keyof typeof preferences>(key: K, value: (typeof preferences)[K]) {
     if (key === 'privateMode') speech.stop()
-    setPreferences((current) => ({ ...current, [key]: value }))
+    const next = { ...preferences, [key]: value }
+    setPreferences(next)
+    setPreferenceSaveFailed(!save(scope, storage.preferences, next))
+  }
+
+  function changeLanguage(next: Language) {
+    speech.stop()
+    lastSpeech.current = ''
+    setLanguage(next)
+    setLanguageSaveFailed(!save(scope, languageStorageKey, next))
   }
 
   function reset() {
@@ -355,6 +390,7 @@ export default function App() {
   }
 
   function editCommand() {
+    speech.stop()
     setEditing(true)
     setInput(reviewedVoiceCommand)
     requestAnimationFrame(() => {
@@ -363,9 +399,9 @@ export default function App() {
     })
   }
 
-  function resolve(next: Draft, retainedCommand = '') {
+  function resolve(next: Draft, retainedCommand = '', fresh = false) {
     speech.stop()
-    dispatch({ type: 'INTERPRET' })
+    dispatch({ type: 'INTERPRET', fresh })
     dispatch({ type: 'RESOLVE', draft: next, now: Date.now() })
     setEditing(false)
     setReviewedVoiceCommand(retainedCommand)
@@ -388,7 +424,6 @@ export default function App() {
       (parsed.action !== 'receive' && parsed.action !== 'balance' &&
         (parsed.action !== 'send' || (!parsed.recipientRef && parsed.amount === null)))
     )) return
-    if (parsed.language !== language && parsed.action !== 'unknown') setLanguage(parsed.language)
     if (parsed.action === 'cancel' || isCancellation(text)) return cancel()
     if (parsed.action === 'confirm' || isApproval(text)) {
       if (phase === 'awaiting_confirmation') {
@@ -406,24 +441,30 @@ export default function App() {
       setInputNote(t('Finish this payment or cancel the draft before checking your balance.', 'बैलेंस देखने से पहले यह भुगतान पूरा करें या ड्राफ्ट रद्द करें।', 'બેલેન્સ ચકાસતાં પહેલાં ચુકવણી પૂર્ણ કરો અથવા ડ્રાફ્ટ રદ કરો.', 'Balance dekhne se pehle yeh payment poora karein ya draft cancel karein.'))
       return
     }
-    if (previous && parsed.action === 'unknown' && !parsed.recipientRef && parsed.amount === null && !parsed.ambiguity.includes('ambiguous_amount')) {
-      const matches = resolveContacts(text, aliases)
-      if (canOfferContacts && matches.length === 1) return selectContact(matches[0])
-      if (canOfferContacts && matches.length > 1) {
-        return resolve({ ...previous, recipientRef: text, recipientAmbiguous: true, recipient: null })
+    if (parsed.action === 'unknown' || (parsed.action === 'correct' && !previous)) {
+      if (previous && (canOfferContacts || editing)) {
+        const matches = resolveContacts(text, aliases, directory)
+        if (matches.length) {
+          setPendingAlias(null)
+          return resolve(draftFor({ ...parsed, action: 'correct', recipientRef: text }, matches, previous, text))
+        }
       }
-      setInputNote(t('Enter a specific amount or choose the recipient you meant.', 'सही राशि लिखें या सही प्राप्तकर्ता चुनें।', 'ચોક્કસ રકમ દાખલ કરો અથવા યોગ્ય પ્રાપ્તકર્તા પસંદ કરો.', 'Sahi rakam likhein ya jise paise bhejne hain use chunein.'))
+      setInputNote(previous
+        ? t('Enter a specific amount or choose the recipient you meant.', 'सही राशि लिखें या सही प्राप्तकर्ता चुनें।', 'ચોક્કસ રકમ દાખલ કરો અથવા યોગ્ય પ્રાપ્તકર્તા પસંદ કરો.', 'Sahi rakam likhein ya jise paise bhejne hain use chunein.')
+        : paymentClarification(language, 'intent', '', '').text)
       return
     }
-    const matches = parsed.recipientRef ? resolveContacts(parsed.recipientRef, aliases) : []
+    const matches = parsed.recipientRef && parsed.recipientRef !== 'pharmacist'
+      ? resolveContacts(parsed.recipientRef, aliases, directory) : []
     setPendingAlias(null)
-    resolve(draftFor(parsed, matches, previous, text), auto ? text : '')
+    resolve(draftFor(parsed, matches, previous, text), auto ? text : '', startsNewCommand(parsed))
   }
 
   function selectContact(contact: Contact) {
     if (!draft || interrupted) return
     const phrase = draft.recipientRef
-    setPendingAlias(!inPractice && phrase && phrase !== 'pharmacist' && savedCandidates.length === 0
+    setPendingAlias(!inPractice && phrase && phrase !== 'pharmacist' && savedCandidates.length === 0 &&
+      confirmAlias(aliases, phrase, contact.id, true, directory) !== aliases
       ? { phrase, id: contact.id } : null)
     resolve({ ...draft, recipient: contactPayee(contact), recipientAmbiguous: false })
   }
@@ -431,6 +472,7 @@ export default function App() {
   function startScan() {
     if (interrupted) return
     speech.stop()
+    setEditing(false)
     setReviewedVoiceCommand('')
     if (inactive(phase) && phase !== 'idle') reset()
     setPage('assistant')
@@ -465,12 +507,14 @@ export default function App() {
   const nav = [
     { page: 'assistant', label: t('Assistant', 'सहायक', 'સહાયક'), icon: AudioLines },
     { page: 'activity', label: t('Activity', 'गतिविधि', 'પ્રવૃત્તિ'), icon: Activity },
+    { page: 'contacts', label: t('Contacts', 'संपर्क', 'સંપર્કો'), icon: BookUser },
     { page: 'practice', label: t('Practice', 'अभ्यास', 'અભ્યાસ'), icon: BookOpen },
     { page: 'settings', label: t('Settings', 'सेटिंग्स', 'સેટિંગ્સ'), icon: Settings2 },
   ] as const
   const titles = {
     assistant: t('Payments in your own words', 'अपने शब्दों में पैसे भेजें', 'તમારા શબ્દોમાં પૈસા મોકલો', 'Apne shabdon mein paise bhejein'),
     activity: t('Payment activity', 'आपके लेन-देन', 'તમારા વ્યવહારો', 'Aapki payment activity'),
+    contacts: t('Your contacts', 'आपके संपर्क', 'તમારા સંપર્કો', 'Aapke contacts'),
     practice: t('Practice payments', 'पैसे भेजने का अभ्यास', 'ચુકવણીનો અભ્યાસ', 'Payments ki practice'),
     settings: t('Your settings', 'आपकी सेटिंग्स', 'તમારી સેટિંગ્સ', 'Aapki settings'),
     help: t('Safety & help', 'सुरक्षा और मदद', 'સુરક્ષા અને મદદ', 'Safety aur madad'),
@@ -478,6 +522,7 @@ export default function App() {
   const intro = {
     assistant: t('Say it or type it. We’ll check the details together.', 'बोलें या लिखें। फिर साथ में जानकारी जाँचेंगे।', 'બોલો કે લખો. પછી આપણે સાથે વિગતો ચકાસીશું.', 'Boliye ya type kijiye. Phir saath mein details check karenge.'),
     activity: t('See who you paid and when.', 'देखें किसे और कब पैसे भेजे।', 'કોને અને ક્યારે પૈસા મોકલ્યા તે જુઓ.', 'Dekhein kise aur kab paise bheje.'),
+    contacts: t('Save people you want to pay by name in the demo. Your contacts stay in this browser.', 'डेमो में नाम से पैसे भेजने के लिए संपर्क सहेजें। आपके संपर्क इसी ब्राउज़र में रहते हैं।', 'ડેમોમાં નામથી ચુકવણી કરવા સંપર્કો સાચવો. તમારા સંપર્કો આ બ્રાઉઝરમાં જ રહે છે.', 'Demo mein naam se paise bhejne ke liye contacts save karein. Contacts isi browser mein rahenge.'),
     practice: t('Try everyday payments with a separate ₹10,000 practice balance.', 'अभ्यास के लिए अलग ₹10,000 हैं। रोज़ के लेन-देन आज़माएँ।', 'અભ્યાસ માટે અલગ ₹10,000 છે. રોજિંદી ચુકવણીઓ અજમાવો.', 'Roz ki payments azmayein. Practice ke liye alag ₹10,000 hain.'),
     settings: t('Choose how VaaniPay looks and speaks.', 'चुनें कि वाणीपे कैसा दिखे और कैसे बोले।', 'વાણીપે કેવી રીતે દેખાય અને બોલે તે પસંદ કરો.', 'Chunein ki VaaniPay kaise dikhe aur kaise bole.'),
     help: t('Know what to look for before you send money.', 'पैसे भेजने से पहले क्या देखें, यह जानें।', 'પૈસા મોકલતાં પહેલાં શું ચકાસવું તે જાણો.', 'Paise bhejne se pehle kya dekhna hai, jaan lein.'),
@@ -487,6 +532,7 @@ export default function App() {
   const privacyLabel = t('Private mode', 'निजी मोड', 'ખાનગી મોડ', 'Private mode')
   const languageLabel = t('Language', 'भाषा', 'ભાષા')
   const scanLabel = t('Scan QR', 'QR स्कैन करें', 'QR સ્કેન કરો', 'QR scan karein')
+  const rescanLabel = t('Scan a different QR', 'दूसरा QR स्कैन करें', 'બીજો QR સ્કેન કરો', 'Doosra QR scan karein')
   const continueLabel = t('Continue', 'आगे बढ़ें', 'આગળ વધો', 'Aage badhein')
   const balanceLabel = t('Check balance', 'बैलेंस देखें', 'બેલેન્સ જુઓ', 'Balance dekhein')
   const practiceLabel = t('Practice account', 'अभ्यास खाता', 'અભ્યાસ ખાતું', 'Practice account')
@@ -506,9 +552,8 @@ export default function App() {
 
   const languageSelect = (id: string) => (
     <select id={id} aria-label={languageLabel} value={language} onChange={(event) => {
-      speech.stop()
-      lastSpeech.current = ''
-      setLanguage(event.target.value as Language)
+      const selection = event.target.value
+      if (isLanguage(selection)) changeLanguage(selection)
     }}>
       {Object.entries(languageNames).map(([code, name]) => <option key={code} value={code} lang={locales[code as Language]}>{name}</option>)}
     </select>
@@ -547,6 +592,19 @@ export default function App() {
             </button>
           </div>
         </div>
+        {scope === 'sessionStorage' && <p className="notice">{t('Browser storage is limited to this tab.', 'ब्राउज़र का डेटा केवल इस टैब में सहेजा जाता है।', 'બ્રાઉઝરનો ડેટા ફક્ત આ ટૅબમાં સચવાય છે.', 'Browser ka data sirf is tab mein save hota hai.')}</p>}
+        {(preferenceSaveFailed || languageSaveFailed) && (
+          <div className="notice notice--warn">
+            <p role="alert">{preferenceSaveFailed && preferences.privateMode
+              ? t('Private mode is active in this tab. Your browser could not save your settings.', 'इस टैब में निजी मोड चालू है। ब्राउज़र आपकी सेटिंग सहेज नहीं सका।', 'આ ટૅબમાં ખાનગી મોડ ચાલુ છે. બ્રાઉઝર તમારી સેટિંગ્સ સાચવી શક્યું નહીં.', 'Is tab mein private mode chalu hai. Browser aapki settings save nahi kar saka.')
+              : t('Your settings are applied in this tab. Your browser could not save them.', 'इस टैब में आपकी सेटिंग लागू है। ब्राउज़र उन्हें सहेज नहीं सका।', 'આ ટૅબમાં તમારી સેટિંગ્સ લાગુ છે. બ્રાઉઝર તે સાચવી શક્યું નહીં.', 'Is tab mein aapki settings lagu hain. Browser unhein save nahi kar saka.')}</p>
+            <button className="text-button" type="button" onClick={() => {
+              if (preferenceSaveFailed) setPreferenceSaveFailed(!save(scope, storage.preferences, preferences))
+              if (languageSaveFailed) setLanguageSaveFailed(!save(scope, languageStorageKey, language))
+            }}>{t('Retry saving settings', 'सेटिंग फिर से सहेजें', 'સેટિંગ્સ ફરી સાચવો', 'Settings dobara save karein')}</button>
+          </div>
+        )}
+        {paymentSaveFailure === 'progress' && <p className="notice notice--warn" role="alert">{t('Your browser could not save your wallet progress.', 'ब्राउज़र आपके वॉलेट की प्रगति सहेज नहीं सका।', 'બ્રાઉઝર તમારા વૉલેટની પ્રગતિ સાચવી શક્યું નહીં.', 'Browser wallet ki progress save nahi kar saka.')}</p>}
         <header className={`page-header${headerImage ? ' page-header--photo' : assistantStep ? ' page-header--flow' : ''}`}>
           <div className="page-intro">
             <h1 className="page-title" ref={pageHeading} tabIndex={-1}>{titles[page]}</h1>
@@ -577,6 +635,9 @@ export default function App() {
                     </div>
                   </div>
                   {stepText && <p className="guidance-text">{stepText}</p>}
+                  {paymentSaveFailure === 'payment' && (
+                    <p className="notice notice--warn" role="alert">{t('Your browser could not save the payment. Try authorizing again.', 'ब्राउज़र भुगतान सहेज नहीं सका। फिर से अनुमति दें।', 'બ્રાઉઝર ચુકવણી સાચવી શક્યું નહીં. ફરી અધિકૃત કરો.', 'Browser payment save nahi kar saka. Dobara ijazat dein.')}</p>
+                  )}
                   {!interrupted && !editing && reviewedVoiceCommand && (phase === 'clarifying' || phase === 'awaiting_confirmation') && (
                     <p className="guidance-text step-transcript">
                       <strong>{t('You said', 'आपने कहा', 'તમે કહ્યું', 'Aapne kaha')}</strong> <q>{reviewedVoiceCommand}</q>
@@ -593,6 +654,7 @@ export default function App() {
                   {phase === 'awaiting_confirmation' && !interrupted && draft && (
                     <dl className="details-list">
                       <div><dt>{t('Recipient', 'प्राप्तकर्ता', 'પ્રાપ્તકર્તા', 'Paise kise jayenge')}</dt><dd>{payee || draft.qr?.payee}</dd></div>
+                      {draft.recipient && <div><dt>UPI ID</dt><dd dir="ltr">{draft.recipient.address}</dd></div>}
                       <div><dt>{t('Amount', 'राशि', 'રકમ', 'Rakam')}</dt><dd>{draftAmount}</dd></div>
                       {draft.purpose && <div><dt>{t('Purpose', 'कारण', 'હેતુ', 'Kis liye')}</dt><dd>{draft.purpose}</dd></div>}
                     </dl>
@@ -600,10 +662,15 @@ export default function App() {
 
                   {!interrupted && phase === 'clarifying' && canOfferContacts && (
                     <div className="flow-options">
-                      {candidates.map((contact) => (
-                        <button className="button secondary-button option-button" type="button" key={contact.id} onClick={() => selectContact(contact)}>
+                      {candidates.map((contact, index) => (
+                        <button className="button secondary-button option-button" type="button" key={contact.id}
+                          ref={index === 0 ? firstContact : undefined} onClick={() => selectContact(contact)}>
                           <Users size={19} aria-hidden="true" />
-                          <span className="option-content"><strong lang="en">{contact.name}</strong><small>{contactDescription(contact, language)}{contact.locality && <span lang="en">{` · ${contact.locality}`}</span>}</small></span>
+                          <span className="option-content">
+                            <strong><bdi>{contact.name}</bdi></strong>
+                            {contact.description && <small>{contactDescription(contact, language)}{contact.locality && <span lang="en">{` · ${contact.locality}`}</span>}</small>}
+                            <small dir="ltr" style={{ overflowWrap: 'anywhere' }}>{contact.upi}</small>
+                          </span>
                           <ArrowRight size={18} aria-hidden="true" />
                         </button>
                       ))}
@@ -624,7 +691,7 @@ export default function App() {
                           reset()
                           return
                         }
-                        dispatch({ type: 'STOP_SCAN' })
+                        dispatch({ type: 'STOP_SCAN', now: Date.now() })
                         if (draft?.recipient && draft.amount !== null) resolve(draft)
                       }} spoken={detailedGuidance} />
                   )}
@@ -637,10 +704,10 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        {phase === 'clarifying' && (canOfferContacts || draft?.action === 'receive') && (
+                        {phase === 'clarifying' && (canOfferContacts || draft?.action === 'receive' || draft?.qr) && (
                           <>
-                            {canOfferContacts && !candidates.length && <button className="button primary-button" type="button" onClick={() => setShowContacts(true)}><Users size={19} aria-hidden="true" />{t('Choose saved contact', 'सहेजा संपर्क चुनें', 'સાચવેલો સંપર્ક પસંદ કરો', 'Saved contact chunein')}</button>}
-                            <button className="button secondary-button" type="button" onClick={startScan}><QrCode size={20} aria-hidden="true" />{scanLabel}</button>
+                            {canOfferContacts && !candidates.length && <button className="button primary-button" type="button" onClick={() => setShowContacts(true)}><Users size={19} aria-hidden="true" />{t('Choose saved contact', 'सहेजा संपर्क चुनें', 'સાચવેલો સંપર્ક પસંદ કરો', 'Saved contact select kijiye')}</button>}
+                            <button className="button secondary-button" type="button" onClick={startScan}><QrCode size={20} aria-hidden="true" />{draft?.qr ? rescanLabel : scanLabel}</button>
                             {scenario?.id === 'scam' && draft?.action === 'receive' && <button className="button primary-button" type="button" onClick={practiceScan}>{t('Use practice QR', 'अभ्यास QR इस्तेमाल करें', 'અભ્યાસ QR વાપરો', 'Practice QR use karein')}</button>}
                           </>
                         )}
@@ -654,17 +721,18 @@ export default function App() {
                               dispatch({ type: 'CONFIRM', now: Date.now() })
                             }}><Check size={20} aria-hidden="true" />{t('Yes, continue', 'हाँ, आगे बढ़ें', 'હા, આગળ વધો', 'Haan, aage badhein')}</button>
                             <button className="button secondary-button" type="button" onClick={editCommand}>{t('Correct details', 'विवरण सुधारें', 'વિગતો સુધારો', 'Details sudhaarein')}</button>
+                            {draft?.qr && <button className="button secondary-button" type="button" onClick={startScan}><QrCode size={20} aria-hidden="true" />{rescanLabel}</button>}
                           </>
                         )}
                         {phase === 'verifying' && shield?.level === 'CAUTION' && (
                           <button className="button primary-button" type="button" onClick={() => dispatch({ type: 'RECONFIRM', now: Date.now() })}>{t('Confirm again', 'फिर से पुष्टि करें', 'ફરી પુષ્ટિ કરો', 'Phir se confirm karein')}</button>
                         )}
-                        {phase === 'blocked' && shield?.reasons.some((rule) => rule.id === 'recipient_mismatch') && !shield.reasons.some((rule) => rule.id === 'direction') && (
-                          <button className="button secondary-button" type="button" onClick={startScan}><QrCode size={20} aria-hidden="true" />{t('Scan a different QR', 'दूसरा QR स्कैन करें', 'બીજો QR સ્કેન કરો', 'Doosra QR scan karein')}</button>
+                        {phase === 'blocked' && draft?.action === 'send' && draft.qr && (
+                          <button className="button secondary-button" type="button" onClick={startScan}><QrCode size={20} aria-hidden="true" />{rescanLabel}</button>
                         )}
                         {phase === 'blocked' && draft?.qr?.amount != null && shield?.reasons.every((rule) => rule.id === 'amount_mismatch') && (
                           <button className="button secondary-button" type="button" onClick={() => {
-                            if (draft.qr?.amount != null) resolve({ ...draft, amount: draft.qr.amount, amountAmbiguous: false })
+                            if (draft.qr?.amount != null) resolve({ ...draft, amount: draft.qr.amount, amountAmbiguous: false, amountFromQr: true })
                           }}>{t('Correct to QR amount', 'QR की राशि इस्तेमाल करें', 'QRની રકમ વાપરો', 'QR wali rakam use karein')} ({money(draft.qr.amount, language)})</button>
                         )}
                         {phase === 'authenticating' && (
@@ -688,9 +756,16 @@ export default function App() {
               {pendingAlias && !interrupted && !inactive(phase) && draft?.recipient?.id === pendingAlias.id && (
                 <aside className="notice">
                   <div><strong>{t('Save this alias?', 'यह उपनाम सहेजें?', 'આ ઉપનામ સાચવો?')}</strong>
-                    <p>{pendingAlias.phrase} → {draft.recipient.name}</p></div>
+                    <p>{pendingAlias.phrase} → {draft.recipient.name}</p>
+                    {pendingAlias.saveFailed && <p role="alert">{t('Your browser could not save the alias. Try again.', 'ब्राउज़र उपनाम सहेज नहीं सका। फिर से कोशिश करें।', 'બ્રાઉઝર ઉપનામ સાચવી શક્યું નહીં. ફરી પ્રયત્ન કરો.', 'Browser upnaam save nahi kar saka. Dobara koshish karein.')}</p>}
+                  </div>
                   <button className="button secondary-button" type="button" onClick={() => {
-                    setAliases((current) => confirmAlias(current, pendingAlias.phrase, pendingAlias.id, true))
+                    const next = confirmAlias(aliases, pendingAlias.phrase, pendingAlias.id, true, directory)
+                    if (!save(scope, storage.aliases, next)) {
+                      setPendingAlias({ ...pendingAlias, saveFailed: true })
+                      return
+                    }
+                    setAliases(next)
                     setPendingAlias(null)
                   }}>{t('Save alias', 'उपनाम सहेजें', 'ઉપનામ સાચવો')}</button>
                   <button className="button text-button" type="button" onClick={() => setPendingAlias(null)}>{t('Skip', 'छोड़ें', 'છોડો')}</button>
@@ -799,6 +874,9 @@ export default function App() {
           </section>
         )}
 
+        {page === 'contacts' && <Contacts customContacts={customContacts} language={language}
+          activeRecipientId={!inactive(phase) ? draft?.recipient?.id : undefined} onSave={saveContacts} />}
+
         {page === 'practice' && (
           <>
             {(interrupted || !inactive(phase)) && <p className="notice">{t('Resume or discard your current draft before changing accounts.', 'खाता बदलने से पहले मौजूदा ड्राफ्ट जारी रखें या छोड़ें।', 'ખાતું બદલતાં પહેલાં હાલનો ડ્રાફ્ટ ચાલુ રાખો અથવા કાઢી નાખો.')} <button className="text-button" type="button" onClick={() => changePage('assistant')}>{nav[0].label}</button></p>}
@@ -857,6 +935,7 @@ export default function App() {
               </button>
             </section>
             <WisprSettings language={language} token={wisprToken} onTokenChange={setWisprToken} />
+            <DeveloperApi language={language} apiKey={developerApiKey} />
           </div>
         )}
 
@@ -867,7 +946,7 @@ export default function App() {
               <li>{t('Before you approve a demo payment, check who will get the money and how much.', 'डेमो भुगतान से पहले देखें कि किसे और कितने पैसे भेजे जा रहे हैं।', 'ડેમો ચુકવણી પહેલાં જુઓ કે કોને અને કેટલા પૈસા મોકલવાના છે.', 'Demo payment approve karne se pehle dekhein ki kise aur kitne paise jayenge.')}</li>
               <li>{t('A QR sent for a refund can actually ask you to pay. IntentShield checks which way the money would go, who it’s for and how much.', 'रिफंड के नाम पर भेजा QR आपसे पैसे भी माँग सकता है। IntentShield देखता है कि पैसे आएँगे या जाएँगे, किसे जाएँगे और कितने।', 'રિફંડ માટે મોકલેલો QR તમારી પાસે પૈસા પણ માગી શકે છે. IntentShield ચકાસે છે કે પૈસા આવશે કે જશે, કોને અને કેટલા.', 'Refund ke naam par bheja QR aapse paise maang sakta hai. IntentShield dekhta hai paise aayenge ya jayenge, kise jayenge aur kitne.')}</li>
               <li>{t('If you see a warning, check the details yourself. If you’re unsure, cancel.', 'चेतावनी दिखे तो अपने स्तर पर जानकारी जाँचें। शक हो तो रद्द करें।', 'ચેતવણી દેખાય તો વિગતો જાતે ચકાસો. શંકા હોય તો રદ કરો.', 'Warning dikhe to details khud check karein. Shak ho to cancel karein.')}</li>
-              <li>{t('This demo uses made-up money and contacts. Keep your real PIN and bank details private.', 'इस डेमो में पैसे और संपर्क काल्पनिक हैं। अपना असली पिन और बैंक की जानकारी निजी रखें।', 'આ ડેમોમાં પૈસા અને સંપર્કો કાલ્પનિક છે. તમારો સાચો PIN અને બેંકની વિગતો ખાનગી રાખો.', 'Demo ke paise aur contacts nakli hain. Apna asli PIN aur bank details private rakhein.')}</li>
+              <li>{t('This demo uses simulated money. Keep your real PIN and bank details private.', 'इस डेमो में पैसे काल्पनिक हैं। अपना असली पिन और बैंक की जानकारी निजी रखें।', 'આ ડેમોમાં પૈસા કાલ્પનિક છે. તમારો સાચો PIN અને બેંકની વિગતો ખાનગી રાખો.', 'Demo ke paise nakli hain. Apna asli PIN aur bank details private rakhein.')}</li>
             </ul>
             <button className="button secondary-button" type="button" onClick={() => changePage('assistant')}><ArrowLeft size={19} aria-hidden="true" />{nav[0].label}</button>
           </section>

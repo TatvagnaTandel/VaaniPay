@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createPaymentState, emptyDraft, intentShield, paymentReducer, paymentSnapshot,
-  type PaymentDraft, type PaymentEvent, type PaymentState,
+  type PaymentDraft, type PaymentEvent, type PaymentState, type QrPayload,
 } from './engine'
 
 const now = 1_000_000
@@ -25,6 +25,9 @@ describe('IntentShield', () => {
     expect(scanned.phase).toBe('blocked')
     expect(scanned.shield?.reasons.map(rule => rule.id)).toContain('direction')
     expect(paymentReducer(scanned, { type: 'AUTHORIZE', now })).toBe(scanned)
+    const corrected = resolve(scanned, payment)
+    expect(corrected).toMatchObject({ phase: 'blocked', draft: { action: 'receive', qr } })
+    expect(corrected.shield?.reasons.map(rule => rule.id)).toContain('direction')
   })
 
   it('blocks an intended amount or recipient that differs from the QR', () => {
@@ -107,6 +110,63 @@ describe('payment state machine', () => {
     const corrected = paymentReducer(rescanning, { type: 'SCAN_MATCH', qr: intendedQr, now })
     expect(corrected.phase).toBe('awaiting_confirmation')
     expect(corrected.draft?.recipient?.address).toBe(intendedQr.address)
+  })
+
+  it.each([false, true])('replaces QR-provided fields on rescan even when the first QR is blocked (%s)', blocked => {
+    const intended = resolve(createPaymentState(), { ...emptyDraft(), action: 'send', recipientRef: 'Ramesh' })
+    const first = blocked ? qr : { ...qr, payee: 'Ramesh', address: 'ramesh@demo' }
+    const scan = (state: PaymentState, payload: QrPayload) =>
+      paymentReducer(paymentReducer(state, { type: 'START_SCAN' }), { type: 'SCAN_MATCH', qr: payload, now })
+    const scanned = scan(intended, first)
+    expect(scanned.phase).toBe(blocked ? 'blocked' : 'awaiting_confirmation')
+    const replacement = { ...qr, payee: 'Ramesh', address: 'ramesh@demo', amount: 340, note: 'Groceries' }
+    expect(scan(scanned, replacement)).toMatchObject({
+      phase: 'awaiting_confirmation', draft: { amount: 340, purpose: 'Groceries', qr: replacement },
+    })
+    expect(scan(scanned, { ...replacement, amount: null, note: '' })).toMatchObject({
+      phase: 'clarifying', draft: { amount: null, purpose: '' },
+    })
+  })
+
+  it('retains a spoken amount and purpose across QR replacement and reload even if they match the first QR', () => {
+    const intended = resolve(createPaymentState(), { ...payment, purpose: qr.note })
+    const scanned = paymentReducer(paymentReducer(intended, { type: 'START_SCAN' }), { type: 'SCAN_MATCH', qr, now })
+    const resumed = paymentReducer(createPaymentState(paymentSnapshot(scanned)), { type: 'RESUME', now })
+    const replacement = { ...qr, amount: 340, note: 'Groceries' }
+    const rescanned = paymentReducer(paymentReducer(resumed, { type: 'START_SCAN' }), { type: 'SCAN_MATCH', qr: replacement, now })
+    expect(rescanned.phase).toBe('blocked')
+    expect(rescanned.draft).toMatchObject({ amount: 250, purpose: 'Medicine', qr: replacement })
+    expect(rescanned.shield?.reasons.map(rule => rule.id)).toContain('amount_mismatch')
+  })
+
+  it('asks for an amount again when replacing a legacy scan with uncertain provenance', () => {
+    const first = { ...qr, payee: 'Ramesh', address: 'ramesh@demo' }
+    const draft = {
+      ...emptyDraft(), action: 'send', recipient: { id: 'qr:ramesh@demo', name: first.payee, address: first.address },
+      amount: 250, purpose: qr.note, qr: first,
+    }
+    const restored = createPaymentState({ version: 1, draft })
+    const resumed = paymentReducer(restored, { type: 'RESUME', now })
+    const replacement = { ...first, amount: 340, note: '' }
+    const rescanned = paymentReducer(paymentReducer(resumed, { type: 'START_SCAN' }), { type: 'SCAN_MATCH', qr: replacement, now })
+    expect(rescanned).toMatchObject({ phase: 'clarifying', draft: { amount: null, amountAmbiguous: true, purpose: '', qr: replacement } })
+    expect(paymentReducer(rescanned, { type: 'CONFIRM', now })).toBe(rescanned)
+    expect(resolve(rescanned, { ...rescanned.draft!, amount: 340, amountAmbiguous: false }).phase).toBe('awaiting_confirmation')
+  })
+
+  it('returns to the prior QR review when a replacement scan is cancelled', () => {
+    const scanning = paymentReducer(createPaymentState(), { type: 'START_SCAN' })
+    const review = paymentReducer(scanning, { type: 'SCAN_MATCH', qr, now })
+    const replacing = paymentReducer(review, { type: 'START_SCAN' })
+    expect(paymentReducer(replacing, { type: 'STOP_SCAN', now })).toMatchObject({
+      phase: 'awaiting_confirmation', draft: review.draft,
+    })
+  })
+
+  it('does not resume a legacy unrecognized command as a payment draft', () => {
+    const restored = createPaymentState({ version: 1, draft: emptyDraft() })
+    expect(restored).toMatchObject({ phase: 'idle', draft: null, interrupted: false })
+    expect(resolve(restored, { ...emptyDraft(), action: 'balance' }).result?.kind).toBe('balance')
   })
 
   it('requires duplicate reconfirmation within ten minutes and expires the warning', () => {

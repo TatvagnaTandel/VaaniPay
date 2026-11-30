@@ -5,6 +5,10 @@ import { build } from 'vite'
 
 const mime = {
   '.html': 'text/html; charset=utf-8',
+  '.json': 'application/json',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.gz': 'application/gzip',
+  '.txt': 'text/plain; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.woff2': 'font/woff2',
@@ -15,8 +19,9 @@ const directory = '.web-build'
 const assets = {}
 for (const file of await readdir(directory, { recursive: true })) {
   if (!(await stat(resolve(directory, file))).isFile()) continue
-  assert.ok(mime[extname(file)], 'Missing MIME type for ' + file)
-  assets['/' + file] = [mime[extname(file)], (await readFile(resolve(directory, file))).toString('base64')]
+  const type = file.endsWith('/LICENSE') ? mime['.txt'] : mime[extname(file)]
+  assert.ok(type, 'Missing MIME type for ' + file)
+  assets['/' + file] = [type, (await readFile(resolve(directory, file))).toString('base64')]
 }
 
 await build({

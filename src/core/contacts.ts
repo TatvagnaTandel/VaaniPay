@@ -1,3 +1,5 @@
+import { isUpiAddress } from './qr'
+
 export interface Contact {
   id: string
   name: string
@@ -40,32 +42,56 @@ function contactKey(reference: string): string {
   return reference.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}@]+/gu, ' ').trim()
 }
 
-function listedMatches(key: string): Contact[] {
-  return contacts.filter(contact =>
-    [contact.id, contact.name, contact.upi, contact.description, ...contact.aliases]
-      .some(alias => contactKey(alias) === key),
+export function upsertCustomContact(current: readonly Contact[], value: unknown): Contact[] | null {
+  if (typeof value !== 'object' || !value) return null
+  const { id, name, upi } = value as Record<string, unknown>
+  if (typeof id !== 'string' || !/^custom:[a-z\d-]+$/u.test(id) ||
+    typeof name !== 'string' || typeof upi !== 'string') return null
+
+  const displayName = name.trim()
+  const address = upi.trim().toLowerCase()
+  if (!contactKey(displayName) || displayName.length > 80 || /[\p{Cc}\p{Cf}]/u.test(name) ||
+    !isUpiAddress(address) || contacts.some(contact => contact.upi === address) ||
+    current.some(contact => contact.id !== id && contact.upi === address)) return null
+
+  const saved: Contact = { id, name: displayName, upi: address, aliases: [], description: '', locality: '', kind: 'person' }
+  return current.some(contact => contact.id === id)
+    ? current.map(contact => contact.id === id ? saved : contact)
+    : [...current, saved]
+}
+
+export function loadCustomContacts(value: unknown): Contact[] {
+  if (!Array.isArray(value)) return []
+  return value.reduce<Contact[]>((current, contact) => upsertCustomContact(current, contact) ?? current, [])
+}
+
+function listedMatches(key: string, directory: readonly Contact[]): Contact[] {
+  return directory.filter(contact =>
+    [contact.id, contact.name, contact.description, ...contact.aliases].some(alias => contactKey(alias) === key),
   )
 }
 
-export function resolveContacts(reference: string, aliases: Record<string, string> = {}): Contact[] {
-  const key = contactKey(reference)
-  if (!key) return []
+export function resolveContacts(
+  reference: string,
+  aliases: Record<string, string> = {},
+  directory: readonly Contact[] = contacts,
+): Contact[] {
+  function find(value: string): Contact[] {
+    const address = value.trim().toLowerCase()
+    if (isUpiAddress(address)) return directory.filter(contact => contact.upi === address)
+    const key = contactKey(value)
+    if (!key) return []
+    const matches = listedMatches(key, directory)
+    const aliasId = Object.hasOwn(aliases, key) ? aliases[key] : undefined
+    const aliased = directory.find(contact => contact.id === aliasId)
+    return aliased && !matches.includes(aliased) ? [...matches, aliased] : matches
+  }
 
-  const matches = listedMatches(key)
-  if (matches.length) return matches
-  const aliasId = Object.hasOwn(aliases, key) ? aliases[key] : undefined
-  if (aliasId) return contacts.filter(contact => contact.id === aliasId)
-
-  const parts = key.split(/\s+(?:or|and|ya|aur|या|और|કે|અથવા|અને)\s+/u)
-  if (parts.length < 2) return []
-
-  const options = parts.map(part => {
-    const known = listedMatches(part)
-    return known.length ? known : contacts.filter(contact =>
-      Object.hasOwn(aliases, part) && contact.id === aliases[part],
-    )
-  })
-  return options.every(option => option.length) ? [...new Set(options.flat())] : []
+  const matches = find(reference)
+  const parts = reference.normalize('NFKC').split(/\s+(?:or|and|ya|aur|या|और|કે|અથવા|અને)\s+/iu)
+  if (parts.length < 2) return matches
+  const options = parts.map(find)
+  return options.every(option => option.length) ? [...new Set([...matches, ...options.flat()])] : matches
 }
 
 export function confirmAlias(
@@ -73,9 +99,10 @@ export function confirmAlias(
   alias: string,
   contactId: string,
   confirmed: boolean,
+  directory: readonly Contact[] = contacts,
 ): Record<string, string> {
   const key = contactKey(alias)
-  if (!confirmed || !key || !contacts.some(contact => contact.id === contactId)) return current
-  if (listedMatches(key).length || (Object.hasOwn(current, key) && current[key] === contactId)) return current
+  if (!confirmed || !key || isUpiAddress(alias.trim()) || !directory.some(contact => contact.id === contactId)) return current
+  if (listedMatches(key, directory).length || (Object.hasOwn(current, key) && current[key] === contactId)) return current
   return { ...current, [key]: contactId }
 }

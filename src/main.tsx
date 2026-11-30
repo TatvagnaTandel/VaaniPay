@@ -37,6 +37,6 @@ if (locks) {
       if (!session.signal.aborted) root.render(<WaitingForSession unavailable />)
     })
 } else {
-  // shortcut: single-tab safety on browsers without Web Locks, use transactional storage for cross-tab writes there.
-  root.render(<App />)
+  // shortcut: tab-only storage without Web Locks, use transactional storage for a shared ledger there.
+  root.render(<App scope="sessionStorage" />)
 }

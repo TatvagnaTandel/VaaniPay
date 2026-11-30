@@ -4,6 +4,10 @@ const positiveAmount = /^\d+(?:\.\d{1,2})?$/u
 const addressPattern = /^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9._-]*$/iu
 const controls = /[\p{Cc}\p{Cf}\uFFFD]/u
 
+export function isUpiAddress(address: string): boolean {
+  return address.length <= 120 && addressPattern.test(address)
+}
+
 export function parsePaymentQR(input: string): QrPayload | null {
   const text = input.trim()
   if (text.length > 2048 || controls.test(text) || !/^upi:\/\/(?:pay|mandate)\?/iu.test(text)) return null
@@ -25,7 +29,7 @@ export function parsePaymentQR(input: string): QrPayload | null {
 
   const address = values.get('pa')?.toLowerCase()
   const currency = values.get('cu')
-  if (!address || address.length > 120 || !addressPattern.test(address) || (currency !== undefined && currency !== 'INR')) {
+  if (!address || !isUpiAddress(address) || (currency !== undefined && currency !== 'INR')) {
     return null
   }
 

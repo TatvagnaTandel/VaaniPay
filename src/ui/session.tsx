@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { Language } from '../core/parser'
-import { languageNames, local, locales } from './copy'
-
-const languageKey = 'vaanipay.language.v1'
+import { decodeLanguagePreference, languageStorageKey, local, locales } from './copy'
 
 function savedLanguage(): Language {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(languageKey) ?? 'null')
-    return typeof value === 'string' && Object.hasOwn(languageNames, value) ? value as Language : 'en'
+    return decodeLanguagePreference(JSON.parse(localStorage.getItem(languageStorageKey) ?? 'null'))
   } catch {
     return 'en'
   }
@@ -17,7 +14,7 @@ export function WaitingForSession({ unavailable = false }: { unavailable?: boole
   const [language, setLanguage] = useState(savedLanguage)
   useEffect(() => {
     const update = (event: StorageEvent) => {
-      if (event.key === languageKey || event.key === null) setLanguage(savedLanguage())
+      if (event.key === languageStorageKey || event.key === null) setLanguage(savedLanguage())
     }
     window.addEventListener('storage', update)
     setLanguage(savedLanguage())

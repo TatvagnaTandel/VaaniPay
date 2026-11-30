@@ -1,0 +1,188 @@
+{
+  "upstream": {
+    "repository": "https://github.com/DarvinX/multilingual-browser-tts",
+    "commit": "f2977727b8baccb989f80b492ea8da00124ecba3",
+    "credits": "https://tts.hansda.in/credits.html",
+    "demoManifest": "https://tts.hansda.in/languages.json"
+  },
+  "voices": {
+    "gu": {
+      "sampleRate": 24000,
+      "maxTokens": 512,
+      "choice": {
+        "id": "int6",
+        "bytes": 795789,
+        "weights": "./assets/gu-int6/model.weights.gz",
+        "graph": "./assets/gu-int6/voice.onnx.gz",
+        "frontend": "./assets/gu-int6",
+        "paceScale": 1
+      },
+      "name": "Jahnavi",
+      "modelCard": "https://huggingface.co/Hansda/gujarati-voice-compact/tree/e20cc854291738b7bdd7986cb01c90c9bfe1415f",
+      "modelRevision": "e20cc854291738b7bdd7986cb01c90c9bfe1415f"
+    },
+    "hi": {
+      "sampleRate": 24000,
+      "maxTokens": 512,
+      "choice": {
+        "id": "int6",
+        "bytes": 796705,
+        "weights": "./assets/hi-int6/model.weights.gz",
+        "graph": "./assets/hi-int6/voice.onnx.gz",
+        "frontend": "./assets/hi-int6",
+        "paceScale": 0.9719864176570459
+      },
+      "name": "Ishwari",
+      "modelCard": "https://huggingface.co/Hansda/hindi-voice-compact/tree/04e39413827f3d45af54ceb480cb77e732983c1b",
+      "modelRevision": "04e39413827f3d45af54ceb480cb77e732983c1b"
+    }
+  },
+  "attribution": {
+    "voiceModels": "Compact Hindi and Gujarati voices by Tamal Hansda. Based on Tiny Voca by Muhammed Nazeem. Refer to the model cards for training data and pronunciation credits.",
+    "romanLexicons": "Hindi and Gujarati Roman-input lexicons adapted by Tamal Hansda from the Dakshina dataset by Google Research. The packaged lexicons are unchanged from the Compact release and remain under CC BY-SA 4.0.",
+    "romanLexiconsSource": "https://github.com/google-research-datasets/dakshina",
+    "runtime": "ONNX Runtime Web v1.24.3 by Microsoft Corporation is MIT-licensed. See licenses.txt for the license and third-party notices."
+  },
+  "caching": "Serve these stable paths with normal HTTP revalidation. Update the worker, manifest and assets together. Gzip files are fetched as gzip bytes and decompressed by the worker itself.",
+  "files": {
+    "Dakshina-CC-BY-SA-4.0.txt": {
+      "bytes": 20138,
+      "sha256": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5",
+      "source": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt",
+      "license": "License text"
+    },
+    "LICENSE": {
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source": "https://github.com/DarvinX/multilingual-browser-tts/blob/f2977727b8baccb989f80b492ea8da00124ecba3/LICENSE",
+      "license": "License text"
+    },
+    "assets/converter/gu.json.gz": {
+      "bytes": 968274,
+      "sha256": "3bae79d970c9493e6968267384204fa8b3cf33424c5bc8ee9bd12cc903a4dbe2",
+      "source": "https://tts.hansda.in/assets/converter/gu.json.gz",
+      "license": "CC-BY-SA-4.0"
+    },
+    "assets/converter/hi.json.gz": {
+      "bytes": 641082,
+      "sha256": "18584a4e1f0f79034fc7c54224ec31f7ebe4a6692afc034f23613ff391d598f2",
+      "source": "https://tts.hansda.in/assets/converter/hi.json.gz",
+      "license": "CC-BY-SA-4.0"
+    },
+    "assets/gu-int6/frontend.json.gz": {
+      "bytes": 316058,
+      "sha256": "2d9c96beee1e5144f120a6c0bd88f397aca231e3c25d9d25e79c54ea241c3a0e",
+      "source": "https://huggingface.co/Hansda/gujarati-voice-compact/resolve/e20cc854291738b7bdd7986cb01c90c9bfe1415f/int6/browser/frontend.json.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/gu-int6/g2p-decode.onnx.gz": {
+      "bytes": 1150309,
+      "sha256": "58fee4f9aea8604db04dded885fbf2295b8dde4506762db9151ce2afee653333",
+      "source": "https://huggingface.co/Hansda/gujarati-voice-compact/resolve/e20cc854291738b7bdd7986cb01c90c9bfe1415f/int6/browser/g2p-decode.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/gu-int6/g2p-encode.onnx.gz": {
+      "bytes": 663255,
+      "sha256": "05209b366915327bda5c0608fdd5d8a4e3210e328f9210b49e3135c5b6141fab",
+      "source": "https://huggingface.co/Hansda/gujarati-voice-compact/resolve/e20cc854291738b7bdd7986cb01c90c9bfe1415f/int6/browser/g2p-encode.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/gu-int6/model.weights.gz": {
+      "bytes": 795789,
+      "sha256": "558d44937c7005dae84118380713815b634d7ab46c4352d25a396aa5bfc508c3",
+      "source": "https://huggingface.co/Hansda/gujarati-voice-compact/resolve/e20cc854291738b7bdd7986cb01c90c9bfe1415f/int6/browser/model.weights.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/gu-int6/voice.onnx.gz": {
+      "bytes": 29299,
+      "sha256": "0d3d6d5d88af41968d0b1986d26ca9bc899ad8d92f7d69da3947450f0a4b3572",
+      "source": "https://huggingface.co/Hansda/gujarati-voice-compact/resolve/e20cc854291738b7bdd7986cb01c90c9bfe1415f/int6/browser/voice.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/hi-int6/frontend.json.gz": {
+      "bytes": 211366,
+      "sha256": "6cb51076c6bd67a073049a099ae88f3007e37f8847e45c08b491cea7b1eda241",
+      "source": "https://huggingface.co/Hansda/hindi-voice-compact/resolve/04e39413827f3d45af54ceb480cb77e732983c1b/int6/browser/frontend.json.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/hi-int6/g2p-decode.onnx.gz": {
+      "bytes": 1148287,
+      "sha256": "d86c96a5bf3db406b9691325cfc521c1444bdee4828f44db63c7aa8642a6ed3c",
+      "source": "https://huggingface.co/Hansda/hindi-voice-compact/resolve/04e39413827f3d45af54ceb480cb77e732983c1b/int6/browser/g2p-decode.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/hi-int6/g2p-encode.onnx.gz": {
+      "bytes": 660442,
+      "sha256": "eb7d670ae09add37d4634ad2bd293591fd8acc989e717f20fb6e18a7ee69aa90",
+      "source": "https://huggingface.co/Hansda/hindi-voice-compact/resolve/04e39413827f3d45af54ceb480cb77e732983c1b/int6/browser/g2p-encode.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/hi-int6/model.weights.gz": {
+      "bytes": 796705,
+      "sha256": "e786334c29a00186aa8603ecd7dea4cadcd29b3c8641029200ec27d139232ed2",
+      "source": "https://huggingface.co/Hansda/hindi-voice-compact/resolve/04e39413827f3d45af54ceb480cb77e732983c1b/int6/browser/model.weights.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/hi-int6/voice.onnx.gz": {
+      "bytes": 29302,
+      "sha256": "a36544e006e67304f2b5f70343729833cc7c0652af265626b21430df176a3e50",
+      "source": "https://huggingface.co/Hansda/hindi-voice-compact/resolve/04e39413827f3d45af54ceb480cb77e732983c1b/int6/browser/voice.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "converter.mjs": {
+      "bytes": 3317,
+      "sha256": "b2c7202c1a2ac09878fcf19ac2f03ec3f904a572e97623a4dc8313d87c67b534",
+      "source": "https://github.com/DarvinX/multilingual-browser-tts/blob/f2977727b8baccb989f80b492ea8da00124ecba3/web/converter.mjs",
+      "license": "Apache-2.0"
+    },
+    "frontend.js": {
+      "bytes": 3758,
+      "sha256": "87d0282594755b6f5e5ea9f348b878ab2363b776fbc0069ace277951a306ee64",
+      "source": "https://github.com/DarvinX/multilingual-browser-tts/blob/f2977727b8baccb989f80b492ea8da00124ecba3/web/frontend.js",
+      "license": "Apache-2.0"
+    },
+    "licenses.txt": {
+      "bytes": 347868,
+      "sha256": "3ad5177e7797cb9a258739d62e0fc828b5c5c8800a6f61aa675a5b7ef388dd42",
+      "source": "https://tts.hansda.in/licenses.txt",
+      "license": "License notices"
+    },
+    "runtime/ort-wasm-simd-threaded.mjs": {
+      "bytes": 24274,
+      "sha256": "5687566b1bc1c8cf628d76c2ddb16b2a3b81a7997273d4666564880495088e57",
+      "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.24.3.tgz#package/dist/ort-wasm-simd-threaded.mjs",
+      "license": "MIT"
+    },
+    "runtime/ort-wasm-simd-threaded.wasm.gz": {
+      "bytes": 3140838,
+      "sha256": "ad64341b75d860bb282beba9d2a8511858bbe1cbf408b6b460e15aafcc2b4448",
+      "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.24.3.tgz#package/dist/ort-wasm-simd-threaded.wasm",
+      "license": "MIT",
+      "compressedSource": "https://tts.hansda.in/runtime/ort-wasm-simd-threaded.wasm.gz"
+    },
+    "runtime/ort.wasm.min.mjs": {
+      "bytes": 49997,
+      "sha256": "d5a6d7bc8ee587648fb3742dde8c0094d17cbd3822a68bbec8ddfcd4f2adb88e",
+      "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.24.3.tgz#package/dist/ort.wasm.min.mjs",
+      "license": "MIT"
+    },
+    "weight-shuffle.js": {
+      "bytes": 1167,
+      "sha256": "f6e7b0fdc95d4ee12308f1cd227c44f426fda071401d78b94596430b5f3d0e92",
+      "source": "https://github.com/DarvinX/multilingual-browser-tts/blob/f2977727b8baccb989f80b492ea8da00124ecba3/web/weight-shuffle.js",
+      "license": "Apache-2.0"
+    },
+    "weights.js": {
+      "bytes": 1899,
+      "sha256": "702155516bc665b9bc6814d8a1d9eeffb66b924530c3c50e6d9b02136363cbd0",
+      "source": "https://github.com/DarvinX/multilingual-browser-tts/blob/f2977727b8baccb989f80b492ea8da00124ecba3/web/weights.js",
+      "license": "Apache-2.0"
+    },
+    "worker.js": {
+      "bytes": 7858,
+      "sha256": "c620a0af032424a74570012281610c32c94a02598391da06d4a81fcf45f618a7",
+      "source": "https://github.com/DarvinX/multilingual-browser-tts/blob/f2977727b8baccb989f80b492ea8da00124ecba3/web/worker.js",
+      "license": "Apache-2.0"
+    }
+  }
+}

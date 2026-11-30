@@ -11,6 +11,7 @@ export interface ParsedIntent {
   ambiguity: string[]
   confidence: number
   recurring: boolean
+  explicitCorrection?: true
 }
 
 export interface LanguagePack {
@@ -217,6 +218,8 @@ const pharmacy = phrase('davawal[ao]|dawaiwal[ao]|दवाईवाला|द�
 const medicine = phrase('medicine|medicines|medication|dava|dawai|दवा|दवाई|દવા')
 const refund = phrase('refund|रिफंड|रिफण्ड|રિફંડ')
 const recipientMarker = phrase('to|ko|को|ne|ને')
+const englishRecipient = /(?<!\S)to(?=\s+(?:[\p{L}\p{M}]|[\p{L}\d._-]+@))/u
+const recipientAfterPurpose = /(?<!\S)to(?=\s+(?!(?:a|an|the)\s)(?:[\p{L}\p{M}]|[\p{L}\d._-]+@))/u
 const filler = /^(?:(?:please|mare|mane|krupa karine|मुझे|कृपया|મારે|મને|it|itna|utna|इतना|ઉતલા|એટલા|the amount|the|the money|my money|paise|paisa|पैसे|પૈસા|₹)(?=$|[\s,.!?।])[\s,.!?।]*)+/u
 const missAmountTerms = phrase('amount|इतना|itna|એટલા|telia')
 const amountRange = /(?<!\d)\d+\s*(?:-|\.\.)\s*\d+(?!\d)/u
@@ -237,6 +240,7 @@ export function parseIntent(input: string, selectedLanguage: Language): ParsedIn
 
   const correction = packs.map(pack => pack.correction.exec(text)).find(Boolean)
   if (!correction && packs.some(pack => pack.cancel.test(text))) return { ...intent, action: 'cancel', confidence: 1 }
+  if (correction) intent.explicitCorrection = true
 
   let command = correction
     ? text.slice(correction[0].length).replace(/^[,\s]+/u, '').split(splitCorrection)[0].trim()
@@ -258,15 +262,19 @@ export function parseIntent(input: string, selectedLanguage: Language): ParsedIn
     explicitPurpose = 'medicine'
     command = command.replace(medicinePurpose, ' ')
   } else if (purposeMatch) {
-    const start = purposeMatch.index + purposeMatch[0].length
-    const tail = command.slice(start)
-    const nextRecipient = recipientMarker.exec(tail)
-    explicitPurpose = tail.slice(0, nextRecipient?.index ?? tail.length).trim()
-    command = command.slice(0, purposeMatch.index) + (nextRecipient ? tail.slice(nextRecipient.index) : '')
+    const beforePurpose = command.slice(0, purposeMatch.index)
+    const afterFor = command.slice(purposeMatch.index + purposeMatch[0].length)
+    // shortcut: article-led destinations stay in the purpose, use contact-aware clarification for more ambiguous phrasing.
+    const trailingRecipient = (sending || correction) && !receiving && !recipientMarker.test(beforePurpose)
+      ? recipientAfterPurpose.exec(afterFor) : null
+    explicitPurpose = afterFor.slice(0, trailingRecipient?.index).trim()
+    command = trailingRecipient ? beforePurpose + afterFor.slice(trailingRecipient.index) : beforePurpose
   }
 
   command = command.replace(/(?<=\d)(?=(?:inr|rs|rupees?|rupaye|rupiya)(?![\p{L}\p{M}]))/gu, ' ')
-  const matches = findMoney(command)
+  const recipientStart = sending || correction ? englishRecipient.exec(command)?.index ?? command.length : command.length
+  const matches = findMoney(command).filter(match => match.start < recipientStart ||
+    /₹\s*$/u.test(command.slice(recipientStart, match.start)) || supportedCurrency.exec(command.slice(match.end).trimStart())?.index === 0)
   const matchCount = matches.length
   const moneyStripped = matches.reduceRight((rest, match) => rest.slice(0, match.start) + ' ' + rest.slice(match.end), command)
   const withoutCurrency = moneyStripped.replace(new RegExp(supportedCurrency.source, 'gu'), ' ').replaceAll('₹', ' ').trim()
@@ -284,7 +292,7 @@ export function parseIntent(input: string, selectedLanguage: Language): ParsedIn
   const ambiguities = intent.ambiguity
   if (unsupportedMoney.test(command)) {
     ambiguities.push('invalid_amount')
-  } else if (amountRange.test(command) || matchCount > 1) {
+  } else if (amountRange.test(command.slice(0, recipientStart)) || matchCount > 1) {
     ambiguities.push('ambiguous_amount')
   } else if (matchCount === 1) {
     const candidate = matches[0]

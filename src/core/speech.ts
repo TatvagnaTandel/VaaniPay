@@ -1,9 +1,9 @@
 import type { Language } from './parser'
 
-export const speechLocales: Record<Language, string> = { en: 'en-IN', hi: 'hi-IN', gu: 'gu-IN', hinglish: 'en-IN' }
+export const recognitionLocales: Record<Language, string> = { en: 'en-IN', hi: 'hi-IN', gu: 'gu-IN', hinglish: 'hi-IN' }
 
 export function selectVoice(voices: readonly SpeechSynthesisVoice[], language: Language): SpeechSynthesisVoice | undefined {
-  const locale = speechLocales[language].toLowerCase()
+  const locale = (language === 'hinglish' ? 'en-IN' : recognitionLocales[language]).toLowerCase()
   const baseLanguage = locale.split('-')[0]
   const matching = voices.filter(voice => voice.lang.toLowerCase().split('-')[0] === baseLanguage)
   const regional = matching.filter(voice => voice.lang.toLowerCase() === locale)
@@ -105,7 +105,7 @@ export function startRecognition(
     try { recognition.stop() } catch { settle(true) }
   }
 
-  recognition.lang = speechLocales[language]
+  recognition.lang = recognitionLocales[language]
   recognition.continuous = false
   recognition.interimResults = true
   recognition.onresult = ({ resultIndex, results }) => {
