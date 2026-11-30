@@ -6,6 +6,22 @@
     "demoManifest": "https://tts.hansda.in/languages.json"
   },
   "voices": {
+    "en": {
+      "sampleRate": 24000,
+      "maxTokens": 512,
+      "choice": {
+        "id": "int6",
+        "bytes": 796191,
+        "weights": "./assets/en-int6/model.weights.gz",
+        "graph": "./assets/en-int6/voice.onnx.gz",
+        "frontend": "./assets/en-int6",
+        "paceScale": 1
+      },
+      "name": "Nivedita",
+      "modelCard": "https://huggingface.co/Hansda/english-voice-compact/tree/c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63",
+      "modelRevision": "c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63",
+      "datasetCard": "https://huggingface.co/datasets/Hansda/english-maya2-nivedita-20h/tree/9d74715657689855626e0651e35428c2d89a39df"
+    },
     "gu": {
       "sampleRate": 24000,
       "maxTokens": 512,
@@ -38,7 +54,7 @@
     }
   },
   "attribution": {
-    "voiceModels": "Compact Hindi and Gujarati voices by Tamal Hansda. Based on Tiny Voca by Muhammed Nazeem. Refer to the model cards for training data and pronunciation credits.",
+    "voiceModels": "Compact English, Hindi and Gujarati voices by Tamal Hansda. Based on Tiny Voca by Muhammed Nazeem. Refer to the model cards for training data and pronunciation credits.",
     "romanLexicons": "Hindi and Gujarati Roman-input lexicons adapted by Tamal Hansda from the Dakshina dataset by Google Research. The packaged lexicons are unchanged from the Compact release and remain under CC BY-SA 4.0.",
     "romanLexiconsSource": "https://github.com/google-research-datasets/dakshina",
     "runtime": "ONNX Runtime Web v1.24.3 by Microsoft Corporation is MIT-licensed. See licenses.txt for the license and third-party notices."
@@ -68,6 +84,36 @@
       "sha256": "18584a4e1f0f79034fc7c54224ec31f7ebe4a6692afc034f23613ff391d598f2",
       "source": "https://tts.hansda.in/assets/converter/hi.json.gz",
       "license": "CC-BY-SA-4.0"
+    },
+    "assets/en-int6/frontend.json.gz": {
+      "bytes": 132855,
+      "sha256": "68a8fd9a05af95e255758ab61c110ec6e4c9a6b66ede25e8d0a128766b7f1816",
+      "source": "https://huggingface.co/Hansda/english-voice-compact/resolve/c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63/int6/browser/frontend.json.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/en-int6/g2p-decode.onnx.gz": {
+      "bytes": 1194159,
+      "sha256": "8c96fbc3e112292d54199b2e68c8b817c273ec4ecd72154d22c314337d78d973",
+      "source": "https://huggingface.co/Hansda/english-voice-compact/resolve/c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63/int6/browser/g2p-decode.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/en-int6/g2p-encode.onnx.gz": {
+      "bytes": 641078,
+      "sha256": "0a2f8f945e0a6fa33b1aaac7a60f27ff42bc5ac2a840a023d90d679838ac7138",
+      "source": "https://huggingface.co/Hansda/english-voice-compact/resolve/c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63/int6/browser/g2p-encode.onnx.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/en-int6/model.weights.gz": {
+      "bytes": 796191,
+      "sha256": "243f716dd1b9621acedcb4dc4b6a68d4314a21911d02f764ed7a4be4fc1fc681",
+      "source": "https://huggingface.co/Hansda/english-voice-compact/resolve/c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63/int6/browser/model.weights.gz",
+      "license": "Apache-2.0"
+    },
+    "assets/en-int6/voice.onnx.gz": {
+      "bytes": 29287,
+      "sha256": "ae045100b39317889380c321fad8bbba0702329f4fa73dcd769677b0f55d36c5",
+      "source": "https://huggingface.co/Hansda/english-voice-compact/resolve/c62d91d51f1bb1e80a2337ec4b0b86f6cc438c63/int6/browser/voice.onnx.gz",
+      "license": "Apache-2.0"
     },
     "assets/gu-int6/frontend.json.gz": {
       "bytes": 316058,

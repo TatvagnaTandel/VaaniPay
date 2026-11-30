@@ -65,8 +65,8 @@ describe('payment narration', () => {
     const payee = { id: 'qr:keshav@some-bank', name: 'Keshav', address: 'keshav@some-bank' }
     expect(copy.paymentReview('gu', payee, '₹150').compact?.text).toContain('Keshav')
     expect(copy.paymentReview('gu', { ...payee, id: 'keshav' }, '₹150').compact?.text).toContain('Keshav')
-    expect(copy.paymentReview('en', payee, '₹150').compact).toBeUndefined()
-    expect(copy.paymentCompletion('en', { recipient: payee, amount: 150, id: 'SIM-001' })).toEqual({
+    expect(copy.paymentReview('en', payee, '₹150').compact?.text).toContain('Keshav')
+    expect(copy.paymentCompletion('en', { recipient: payee, amount: 150, id: 'SIM-001' })).toMatchObject({
       title: 'Simulated payment complete',
       text: '₹150 sent to Keshav. Reference SIM-001.',
       privateText: 'Simulated payment sent to Keshav. Reference SIM-001.',
@@ -85,6 +85,9 @@ describe('payment narration', () => {
       expect(message.spoken?.text).toContain('₹150')
       expect(message.spoken?.privateText).toContain('Kay-shuv')
       expect(message.spoken?.privateText).not.toMatch(/₹|150/u)
+      expect(message.compact?.text).toContain('₹150')
+      expect(message.compact?.text).not.toContain('SIM-001')
+      expect(message.compact?.privateText).not.toMatch(/₹|150|SIM-001/u)
     }
     expect(copy.paymentReview('en', { ...recipient, address: 'keshav@some-bank' }, '₹150').spoken).toBeUndefined()
   })

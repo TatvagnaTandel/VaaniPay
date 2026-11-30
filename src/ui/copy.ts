@@ -132,8 +132,10 @@ export function paymentReview(language: Language, payee: Payee | null | undefine
   const text = message(name)
   const privateText = privateMessage(name)
   const spoken = spokenContact(payee, language)
-  if (language === 'en') return spoken === name ? { title, text, privateText } : {
-    title, text, privateText, spoken: { text: message(spoken), privateText: privateMessage(spoken) },
+  if (language === 'en') return {
+    title, text, privateText,
+    spoken: spoken === name ? undefined : { text: message(spoken), privateText: privateMessage(spoken) },
+    compact: { text: `${title}. ${message(spoken)}`, privateText: `${title}. ${privateMessage(spoken)}` },
   }
   const spokenTitle = language === 'hinglish' ? 'पेमेंट की डिटेल्स देख लें' : title
   return { title, text, privateText, compact: {
@@ -160,8 +162,10 @@ export function paymentCompletion(language: Language, { recipient, amount, id }:
     `Simulated payment ${name} ko bheja gaya. Reference ${id}.`,
   )
   const spoken = spokenContact(recipient, language)
-  if (language === 'en') return spoken === name ? { title, text, privateText } : {
-    title, text, privateText, spoken: { text: text.replace(name, spoken), privateText: privateText.replace(name, spoken) },
+  if (language === 'en') return {
+    title, text, privateText,
+    spoken: spoken === name ? undefined : { text: text.replace(name, spoken), privateText: privateText.replace(name, spoken) },
+    compact: { text: `${title}. ${total} sent to ${spoken}.`, privateText: `${title}. Sent to ${spoken}.` },
   }
   const spokenTitle = language === 'hinglish' ? 'सिम्युलेटेड पेमेंट पूरा हुआ' : title
   return { title, text, privateText, compact: {
