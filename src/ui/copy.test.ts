@@ -85,6 +85,8 @@ describe('payment narration', () => {
       expect(message.spoken?.text).toContain('₹150')
       expect(message.spoken?.privateText).toContain('Kay-shuv')
       expect(message.spoken?.privateText).not.toMatch(/₹|150/u)
+      expect(message.compact?.text).toContain('Keshav')
+      expect(message.compact?.privateText).toContain('Keshav')
       expect(message.compact?.text).toContain('₹150')
       expect(message.compact?.text).not.toContain('SIM-001')
       expect(message.compact?.privateText).not.toMatch(/₹|150|SIM-001/u)

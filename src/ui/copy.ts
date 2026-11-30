@@ -135,7 +135,7 @@ export function paymentReview(language: Language, payee: Payee | null | undefine
   if (language === 'en') return {
     title, text, privateText,
     spoken: spoken === name ? undefined : { text: message(spoken), privateText: privateMessage(spoken) },
-    compact: { text: `${title}. ${message(spoken)}`, privateText: `${title}. ${privateMessage(spoken)}` },
+    compact: { text: `${title}. ${text}`, privateText: `${title}. ${privateText}` },
   }
   const spokenTitle = language === 'hinglish' ? 'पेमेंट की डिटेल्स देख लें' : title
   return { title, text, privateText, compact: {
@@ -165,7 +165,7 @@ export function paymentCompletion(language: Language, { recipient, amount, id }:
   if (language === 'en') return {
     title, text, privateText,
     spoken: spoken === name ? undefined : { text: text.replace(name, spoken), privateText: privateText.replace(name, spoken) },
-    compact: { text: `${title}. ${total} sent to ${spoken}.`, privateText: `${title}. Sent to ${spoken}.` },
+    compact: { text: `${title}. ${total} sent to ${name}.`, privateText: `${title}. Sent to ${name}.` },
   }
   const spokenTitle = language === 'hinglish' ? 'सिम्युलेटेड पेमेंट पूरा हुआ' : title
   return { title, text, privateText, compact: {
